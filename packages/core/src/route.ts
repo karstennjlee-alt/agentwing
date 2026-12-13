@@ -244,3 +244,41 @@ export function sendKeys(s: Session, keys: readonly string[]): void {
       noKeys(s);
   }
 }
+
+// ── What the user is looking at ────────────────────────────────────────────────
+/** The frontmost app's name (lsappinfo: no permission needed, never launches anything). */
+export function frontApp(): string | null {
+  const front = spawnSync('/usr/bin/lsappinfo', ['front'], { encoding: 'utf8' }).stdout?.trim();
+  if (!front) return null;
+  const out = spawnSync('/usr/bin/lsappinfo', ['info', '-only', 'name', front], { encoding: 'utf8' }).stdout ?? '';
+  return /"LSDisplayName"="([^"]*)"/.exec(out)?.[1] ?? null;
+}
+
+/**
+ * The tty of the terminal tab in front, if a terminal is the frontmost app. Only asks the
+ * terminal that is already frontmost, so it never launches or wakes another app.
+ */
+export function frontTty(): string | null {
+  const app = frontApp();
+  const script =
+    app === 'Terminal'
+      ? 'tell application "Terminal" to tty of selected tab of front window'
+      : app === 'iTerm2' || app === 'iTerm'
+        ? 'tell application "iTerm" to tty of current session of current window'
+        : null;
+  if (!script) return null;
+  const r = spawnSync('/usr/bin/osascript', ['-e', script], { encoding: 'utf8', timeout: 3000 });
+  const tty = r.stdout?.trim();
+  return r.status === 0 && tty?.startsWith('/dev/') ? tty : null;
+}
+
+/** tmux client tty → the tmux session it shows. */
+export function tmuxClients(): Map<string, string> {
+  const r = spawnSync(tmuxBin(), ['list-clients', '-F', '#{client_tty} #{session_name}'], { encoding: 'utf8' });
+  const m = new Map<string, string>();
+  for (const line of (r.status === 0 ? r.stdout : '').split('\n')) {
+    const [tty, ...name] = line.split(' ');
+    if (tty && name.length) m.set(tty, name.join(' '));
+  }
+  return m;
+}

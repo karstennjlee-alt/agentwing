@@ -2,6 +2,7 @@
 // shows one live session: a tmux session named after the key binds to it; any other
 // session takes the first free key, oldest first. Sessions that end free their key.
 import type { DeckConfig } from './config';
+import { frontTty, tmuxClients } from './route';
 import { discover, type Session } from './sessions';
 import { updateState, type Binding, type DeckState } from './state';
 
@@ -69,5 +70,19 @@ export function sync(deck: DeckConfig): boolean {
   return updateState((s) => {
     const cwds = new Map(Object.values(s.bindings).map((b) => [b.pid, b.cwd]));
     applySessions(deck, s, discover((pid) => cwds.get(pid)));
+    followFront(s);
   });
+}
+
+/** Make the agent whose tab is in front the active one, so command keys go where you are. */
+function followFront(s: DeckState): void {
+  const tty = frontTty();
+  if (!tty) return;
+  const bindings = Object.entries(s.bindings);
+  let hit = bindings.find(([, b]) => b.tty === tty && b.host !== 'tmux')?.[0];
+  if (!hit) {
+    const session = tmuxClients().get(tty); // a tab showing a tmux session
+    if (session) hit = bindings.find(([, b]) => b.tmuxSession === session)?.[0];
+  }
+  if (hit && s.active !== hit) s.active = hit;
 }

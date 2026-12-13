@@ -20,7 +20,7 @@ launch: terminal
 # tmux is optional: a tmux session named after a key (e.g. agent1) always lands on it.
 agents:
   agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
-  agent2: { label: "Agent 2", cli: claude, color: "#5EA8F2", mascot: crab-alt, badge: "2", cwd: "~" }
+  agent2: { label: "Agent 2", cli: claude, color: "#E5534B", mascot: crab-alt, badge: "2", cwd: "~" }
   agent3: { label: "Agent 3", cli: claude, color: "#4CC38A", mascot: crab-stalk, badge: "3", cwd: "~" }
   agent4: { label: "Agent 4", cli: claude, color: "#A68BF5", mascot: crab-fists, badge: "4", cwd: "~" }
   agent5: { label: "Agent 5", cli: claude, color: "#F0729B", mascot: crab-round, badge: "5", cwd: "~" }
