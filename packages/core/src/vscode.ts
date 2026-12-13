@@ -30,7 +30,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { ROOT } from './paths';
-import { isClaudeExtensionExe, processTable, type Session } from './sessions';
+import { isClaudeExtensionExe, processTable, sessionIdOf, type Session } from './sessions';
 
 export type Editor = 'vscode' | 'cursor';
 type Table = ReturnType<typeof processTable>;
@@ -74,7 +74,6 @@ export function editorOf(pid: number, table: Table = processTable()): Editor | n
 export { isClaudeExtensionExe };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const sessionIdOf = (args: string): string | undefined => new RegExp(`--(?:resume|session-id)[= ](${UUID})`).exec(args)?.[1];
 
 export interface ExtensionSession extends Session {
   host: Editor;
@@ -92,7 +91,7 @@ export function discoverExtensionSessions(table: Table = processTable()): Extens
     if ((p.tty !== '??' && p.tty !== '-') || !isClaudeExtensionExe(p.comm)) continue;
     if (!p.args.includes('stream-json')) continue; // not a chat conversation (e.g. a one-shot helper)
     const host = editorOf(p.pid, table) ?? 'vscode';
-    const id = sessionIdOf(p.args);
+    const id = sessionIdOf(p.args, p.pid);
     out.push({ pid: p.pid, cli: 'claude', tty: '', host, cwd: null, extHostPid: p.ppid, ...(id ? { sessionId: id } : {}) });
   }
   return out.sort((a, b) => a.pid - b.pid);

@@ -3,7 +3,9 @@
 // we know its terminal (tty), what hosts it (by walking up the parents) and, via lsof,
 // its working directory.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { basename } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 import { tmuxBin } from './tmux';
 
 export const KNOWN_CLIS = ['claude', 'codex', 'gemini', 'aider', 'opencode', 'goose'] as const;
@@ -200,7 +202,7 @@ export function discover(knownCwd: (pid: number) => string | null | undefined = 
     const host = hostOf(proc.pid, table);
     const cached = knownCwd(proc.pid);
     const session: Session = { pid: proc.pid, cli, tty, host, cwd: cached !== undefined ? cached : cwdOf(proc.pid) };
-    const sid = sessionIdOf(proc.args);
+    const sid = sessionIdOf(proc.args, proc.pid);
     if (sid) session.sessionId = sid;
     if (host === 'tmux') {
       panes ??= tmuxPanes();
@@ -218,13 +220,28 @@ export function discover(knownCwd: (pid: number) => string | null | undefined = 
 // --output-format stream-json … --resume=<session id>.
 const isDesktopExe = (comm: string): boolean => /\/Application Support\/Claude\/claude-code[^/]*\/.*\/MacOS\/claude$/.test(comm);
 
-/** `--resume <id>` / `--session-id <id>` on a claude command line. */
-const sessionIdOf = (args: string): string | undefined =>
-  /--(?:resume|session-id)[= ]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/.exec(args)?.[1];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * A claude process's session id: `--resume <id>` / `--session-id <id>` on its command line,
+ * else the record Claude Code keeps for each running process (~/.claude/sessions/<pid>.json),
+ * which also covers fresh chats (a new VS Code panel chat has no id on its command line).
+ */
+export function sessionIdOf(args: string, pid?: number): string | undefined {
+  const flag = /--(?:resume|session-id)[= ]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/.exec(args)?.[1];
+  if (flag || pid === undefined) return flag;
+  try {
+    const dir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
+    const rec = JSON.parse(readFileSync(join(dir, 'sessions', `${pid}.json`), 'utf8')) as { pid?: unknown; sessionId?: unknown };
+    return rec.pid === pid && typeof rec.sessionId === 'string' && UUID.test(rec.sessionId) ? rec.sessionId : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function desktopSession(proc: { pid: number; comm: string; args: string }): Omit<Session, 'cwd'> | null {
   if (!isDesktopExe(proc.comm) || !proc.args.includes('--output-format stream-json')) return null;
-  const id = sessionIdOf(proc.args);
+  const id = sessionIdOf(proc.args, proc.pid);
   return { pid: proc.pid, cli: 'claude', tty: '', host: 'desktop', ...(id ? { sessionId: id } : {}) };
 }
 
@@ -241,7 +258,7 @@ export const isClaudeExtensionExe = (comm: string): boolean =>
 function extensionSession(proc: Proc, table: Map<number, Proc>): Omit<Session, 'cwd'> | null {
   if (!isClaudeExtensionExe(proc.comm) || !proc.args.includes('stream-json')) return null; // not a chat (a one-shot helper)
   const host = hostOf(proc.pid, table);
-  const id = sessionIdOf(proc.args);
+  const id = sessionIdOf(proc.args, proc.pid);
   return { pid: proc.pid, cli: 'claude', tty: '', host: host === 'cursor' ? 'cursor' : 'vscode', ...(id ? { sessionId: id } : {}) };
 }
 
