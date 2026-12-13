@@ -106,69 +106,19 @@ function shownAgent(deck: DeckConfig, state: DeckState, id: string): AgentConfig
   return { ...agent, cli: b.cli, mascot: mascot as AgentConfig['mascot'], label };
 }
 
-/** What a coding session is doing, in the words of a review queue. */
-export const SESSION_WORD: Record<AgentState, string> = {
-  offline: 'NEW',
-  idle: 'READY',
-  thinking: 'WORKING',
-  needs_approval: 'APPROVE',
-  done: 'REVIEW',
-};
-
-/** Greedy word wrap into at most `lines` lines of ~`width` characters, with an ellipsis. */
-export function wrapTitle(title: string, width: number, lines: number): string[] {
-  const out: string[] = [];
-  let cur = '';
-  const words = title.trim().split(/\s+/);
-  for (let i = 0; i < words.length; i++) {
-    let w = words[i]!;
-    if (w.length > width) w = `${w.slice(0, width - 1)}…`;
-    const next = cur ? `${cur} ${w}` : w;
-    if (next.length <= width) {
-      cur = next;
-      continue;
-    }
-    out.push(cur);
-    cur = w;
-    if (out.length === lines) {
-      const last = out[lines - 1]!;
-      out[lines - 1] = `${last.length >= width ? last.slice(0, width - 1) : last}…`;
-      return out;
-    }
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
-/**
- * An agent key shows a coding session: its title (or folder), a status chip that says what
- * it needs from you, and the CLI's mascot small in the corner.
- */
 function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
   const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
-  const bound = state.bindings[id];
   const { foreground: fg, muted } = deck.theme;
+  const dim = st === 'offline' ? ' opacity="0.35"' : '';
+  const dot =
+    st === 'offline'
+      ? `<circle cx="124" cy="20" r="7" fill="none" stroke="${muted}" stroke-width="2"/>`
+      : `<circle cx="124" cy="20" r="8" fill="${STATUS_COLOR[st]}"/>`;
   const active = state.active === id ? `<rect x="3" y="3" width="138" height="138" rx="20" fill="none" stroke="${agent.color}" stroke-width="4"/>` : '';
-  if (!bound) {
-    // No session: a quiet "start one" key.
-    return `<g opacity="0.45">${mascot(agent, st, 36, 18, 72, 56)}</g>
-${text(`+ ${deck.clis[agent.cli]?.command ?? agent.cli}`, 72, 104, 22, LABEL, { weight: 'bold' })}
-${text(agent.badge, 21, 31, 22, muted, { weight: 'bold' })}${active}`;
-  }
-  const title = bound.title ?? agent.label;
-  const lines = wrapTitle(title, 11, 3);
-  const size = 21;
-  const top = 64 + ((3 - lines.length) * size) / 2;
-  const body = lines.map((l, i) => text(l, 72, top + i * (size + 3), size, fg, { weight: 'bold' })).join('');
-  const word = SESSION_WORD[st];
-  const chipW = word.length * 10 + 22;
-  const urgent = st === 'needs_approval' || st === 'done';
-  const chip = `<rect x="${140 - chipW - 6}" y="8" width="${chipW}" height="26" rx="13" fill="${urgent ? STATUS_COLOR[st] : 'none'}" stroke="${STATUS_COLOR[st]}" stroke-width="2"/>
-${text(word, 140 - 6 - chipW / 2, 27, 15, urgent ? '#FFFFFF' : STATUS_COLOR[st], { weight: 'bold' })}`;
-  const folder = bound.title && bound.cwd ? basename(bound.cwd) : '';
-  const foot = folder ? text(folder.length > 13 ? `${folder.slice(0, 12)}…` : folder, 72, 134, 15, muted, { weight: 'bold' }) : '';
-  return `${mascot(agent, st, 6, 6, 32, 30)}${chip}${body}${foot}${active}`;
+  return `<g${dim}>${mascot(agent, st, 16, 26, 112, 72)}</g>
+${text(agent.badge, 21, 31, 24, muted, { weight: 'bold' })}${dot}
+${caption(agent.label, fg)}${active}`;
 }
 
 const CHECK = 'M52 64 L66 78 L94 48';

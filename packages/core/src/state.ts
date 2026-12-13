@@ -17,9 +17,6 @@ export interface Binding {
   cwd: string | null;
   pane?: string;
   tmuxSession?: string;
-  /** From the agent's hooks: its transcript, and the session title read from it. */
-  transcript?: string;
-  title?: string;
 }
 
 export interface DeckState {
