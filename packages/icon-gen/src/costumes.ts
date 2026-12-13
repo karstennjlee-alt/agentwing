@@ -21,7 +21,12 @@ function fit(mascot: string, sprite: Sprite): Fit | null {
   let l = be.left, r = be.right;
   while (l > Math.max(0, be.left - 3) && row[l - 1] !== '.') l--;
   while (r < Math.min(row.length - 1, be.right + 3) && row[r + 1] !== '.') r++;
-  return { e, brim: e.top - 1, mid: Math.round(e.mid), headL: e.left - (be.left - l), headR: e.right + (r - be.right) };
+  // The brim sits on the top of the head: how many body rows rise above the eyes (in the
+  // middle column of the resting pose — 1 for most crabs, 2 for the tall-headed ones).
+  const mc = Math.round(be.mid);
+  let above = 0;
+  while (be.top - above - 1 >= 0 && base[be.top - above - 1]![mc] !== '.') above++;
+  return { e, brim: e.top - Math.max(1, above), mid: Math.round(e.mid), headL: e.left - (be.left - l), headR: e.right + (r - be.right) };
 }
 
 /** A hat `rows` tall whose bottom row sits on the forehead, centred over the eyes. */
@@ -36,6 +41,9 @@ const dressed = (draw: (f: Fit) => Prop[]) => (mascot: string, sprite: Sprite): 
   const f = fit(mascot, sprite);
   return f ? draw(f) : [];
 };
+
+/** Costumes worn on top of the head: the renderer lowers the mascot a little to fit them. */
+export const HATS = new Set(['santa', 'chef', 'party', 'crown', 'halo']);
 
 export const COSTUMES: Record<string, Costume> = {
   // December: a floppy red hat, white fur trim and a pompom flopping off to one side.
@@ -97,12 +105,11 @@ export const COSTUMES: Record<string, Costume> = {
     }),
   },
 
-  // A curly handlebar moustache under the eyes: reads at a glance even at key size (a bow
-  // tie had no room — these crabs have no neck).
-  moustache: {
-    label: 'Moustache',
+  // A golden halo floating a row above the head: a flat ring seen from the side.
+  halo: {
+    label: 'Halo',
     props: dressed((f) => [
-      { rows: ['K.....K', '.KK.KK.'], palette: { K: '#2A1A10' }, x: f.mid - 3, y: f.e.bottom + 1 },
+      { rows: ['.YYYYY.', 'Y.....Y', '.YYYYY.'], palette: { Y: '#FFD23F' }, x: f.mid - 3, y: f.brim - 4 },
     ]),
   },
 

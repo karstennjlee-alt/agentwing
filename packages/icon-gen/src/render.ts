@@ -23,7 +23,7 @@ import { appIcon, override, resolveIcon, simpleIcon } from './assets';
 import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
 import { DANCES as EXTRA_DANCES, type ExtraFrame, type Prop } from './dances';
 import { IDLE } from './idle';
-import { COSTUMES } from './costumes';
+import { COSTUMES, HATS } from './costumes';
 
 export const KEY_SIZE = 144;
 /** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
@@ -123,7 +123,10 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
   // (Sized from the resting pose, so dance frames keep the same pixel size.)
   const { w: cw, h: ch } = spriteSize(set.rest);
   const cell = Math.floor(Math.min((w * scale) / cw, (h * scale) / ch));
-  const box = { x: Math.round(x * scale + (w * scale - cw * cell) / 2), y: Math.round(y * scale + (h * scale - ch * cell) / 2), w: cw * cell, h: ch * cell, cell };
+  const costume = costumeNow(agent);
+  // A hat needs headroom: drop the mascot a row so the hat clears the title above.
+  const hatDrop = costume && HATS.has(costume) ? cell : 0;
+  const box = { x: Math.round(x * scale + (w * scale - cw * cell) / 2), y: Math.round(y * scale + (h * scale - ch * cell) / 2) + hatDrop, w: cw * cell, h: ch * cell, cell };
   const ox = box.x + Math.round((step?.dx ?? 0) * cell);
   const oy = box.y + Math.round((step?.dy ?? 0) * cell);
   const art = spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E');
@@ -133,7 +136,6 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
     if (play!.motion.fx === 'shadow') fx.over = '';
   }
   const props = (step?.props ?? []).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('');
-  const costume = costumeNow(agent);
   const worn = costume ? COSTUMES[costume]!.props(agent.mascot, sprite).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('') : '';
   return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${fx.under}${art}${props}${worn}${fx.over}</g>`;
 }
