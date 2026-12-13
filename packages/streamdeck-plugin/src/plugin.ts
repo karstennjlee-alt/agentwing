@@ -273,11 +273,14 @@ setInterval(() => {
 }, SYNC_MS);
 
 // Follow the terminal tab in front: a long-lived osascript watcher prints the front tab's
-// tty when it changes, and `agentdeck follow` makes that tab's agent the active one.
+// tty when it changes, and `agentdeck follow` makes that tab's agent the active one. In
+// VS Code / Cursor it prints `editor:…` when the focused window or active terminal changes.
 function watchFrontTab(): void {
   const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'front-tab.js');
   if (!existsSync(script)) return;
-  const child = spawn('/usr/bin/osascript', ['-l', 'JavaScript', script], { stdio: ['ignore', 'pipe', 'ignore'] });
+  // Its argument: where the VS Code / Cursor companion publishes each window's terminals.
+  const editorDir = process.env.AGENTDECK_VSCODE_DIR ?? join(ROOT, 'vscode');
+  const child = spawn('/usr/bin/osascript', ['-l', 'JavaScript', script, editorDir], { stdio: ['ignore', 'pipe', 'ignore'] });
   let buf = '';
   child.stdout.on('data', (d: Buffer) => {
     buf += d.toString();
@@ -286,6 +289,7 @@ function watchFrontTab(): void {
       const tty = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
       if (tty.startsWith('/dev/') && existsSync(CLI)) execFile(CLI, ['follow', tty], { timeout: 10_000 }, () => undefined);
+      else if (tty.startsWith('editor:') && existsSync(CLI)) execFile(CLI, ['follow', '--editor'], { timeout: 10_000 }, () => undefined);
     }
   });
   child.on('exit', () => setTimeout(watchFrontTab, 2000)); // restart if it dies

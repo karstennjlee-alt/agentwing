@@ -116,9 +116,11 @@ function main(argv: string[]): number {
         return 0;
       }
       case 'follow': {
-        // agentdeck follow <tty>: the tab in front changed (from the plugin's watcher).
-        if (!args[0]?.startsWith('/dev/')) throw new PressError('usage: agentdeck follow </dev/ttysNNN>');
-        if (follow(args[0])) console.log(`rendered ${renderAll(loadDeck(), readState())} file(s)`);
+        // agentdeck follow <tty>: the tab in front changed (from the plugin's watcher);
+        // agentdeck follow --editor: the window or terminal in front in VS Code / Cursor did.
+        const editor = args[0] === '--editor';
+        if (!editor && !args[0]?.startsWith('/dev/')) throw new PressError('usage: agentdeck follow </dev/ttysNNN> | --editor');
+        if (follow(editor ? null : args[0]!)) console.log(`rendered ${renderAll(loadDeck(), readState())} file(s)`);
         return 0;
       }
       case 'running': {
@@ -212,7 +214,7 @@ function main(argv: string[]): number {
         return 0;
       }
       case 'sessions':
-        for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
+        for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty || '(chat)'}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
         return 0;
       case 'select':
         console.log(selectAgent(loadDeck(), args[0] ?? ''));

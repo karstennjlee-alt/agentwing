@@ -80,7 +80,7 @@ if [[ -n "$REAL_HOME" && "$(cd "$HOME" 2>/dev/null && pwd -P)" != "$(cd "$REAL_H
 fi
 ((DRY_RUN)) && printf '%sDry run: nothing will be changed.%s\n' "$bold" "$reset"
 
-if ! confirm "Remove AgentDeck (DeckBridge service, Stream Deck plugin and profiles, Claude Code and Codex setup)?"; then
+if ! confirm "Remove AgentDeck (DeckBridge service, Stream Deck plugin and profiles, Claude Code and Codex setup, editor companion)?"; then
   info "Nothing changed."
   exit 0
 fi
@@ -151,6 +151,33 @@ fi
 # ---------------------------------------------------------------- Codex
 step "Codex config ($CODEX_CONFIG)"
 node "$HELPERS" codex-remove "$CODEX_CONFIG"
+
+# ---------------------------------------------------------------- VS Code / Cursor
+step "VS Code / Cursor companion extension"
+COMPANION_ID="agentdeck.agentdeck-companion"
+editor_cli() {
+  local c
+  for c in "/Applications/$1.app/Contents/Resources/app/bin/$2" "$HOME/Applications/$1.app/Contents/Resources/app/bin/$2"; do
+    [[ -x "$c" ]] && { printf '%s' "$c"; return 0; }
+  done
+  command -v "$2" 2>/dev/null || true
+}
+for spec in "Visual Studio Code|code|.vscode|AGENTDECK_CODE_BIN" "Cursor|cursor|.cursor|AGENTDECK_CURSOR_BIN"; do
+  IFS='|' read -r app cli dir override <<<"$spec"
+  if ! compgen -G "$HOME/$dir/extensions/$COMPANION_ID-*" >/dev/null; then
+    ok "not installed in $app"
+    continue
+  fi
+  bin="${!override:-$(editor_cli "$app" "$cli")}" # override: tests only
+  if [[ -z "$bin" ]]; then
+    warn "$app's command-line tool was not found; remove 'AgentDeck Companion' in its Extensions view."
+  elif ((SKIP_LAUNCH)) && [[ -z "${!override:-}" ]]; then
+    skipped "$bin --uninstall-extension $COMPANION_ID"
+  else
+    run "$bin" --uninstall-extension "$COMPANION_ID" || warn "remove 'AgentDeck Companion' in $app's Extensions view."
+    info "Open $app windows stop it after a reload."
+  fi
+done
 
 # ---------------------------------------------------------------- ~/.agentdeck
 step "AgentDeck data ($AGENTDECK_HOME)"

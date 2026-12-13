@@ -10,7 +10,13 @@
 //             (UNTESTED against a live Ghostty: written from Ghostty.sdef and its sources.)
 //   wezterm   `wezterm cli list` maps the tty to a pane id; `send-text --pane-id` to it.
 //             (UNTESTED against a live WezTerm: written from its docs and sources.)
-//   kitty / warp / alacritty / vscode / cursor
+//   vscode / cursor
+//             focus: `open -a` the window's exact folder (or .code-workspace), then the
+//             AgentDeck companion extension shows the integrated terminal running the agent
+//             (or reveals a Claude Code chat tab). Text and keys: the companion's
+//             terminal.sendText into the terminal whose shell is the agent's ancestor; no
+//             companion → refused. Claude Code chat sessions (no tty) take no keys from outside.
+//   kitty / warp / alacritty
 //             focus only: no by-tty scripting without extra setup (kitty needs
 //             allow_remote_control + listen_on; Warp and Alacritty have none), so a keystroke
 //             could land in the wrong tab. Run the agent inside tmux to get keys.
@@ -19,6 +25,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { Session } from './sessions';
 import { tmuxBin } from './tmux';
+import { companionSend, focusEditor } from './vscode';
 
 export class RouteError extends Error {}
 
@@ -411,10 +418,15 @@ export function focus(s: Session): boolean {
       }
       return false;
     }
+    case 'vscode':
+    case 'cursor':
+      // Never `open` the cwd: a folder no window has open would open a new window.
+      focusEditor({ ...s, host: s.host });
+      return true;
     default: {
       const app = APP_NAME[s.host];
       if (!app) throw new RouteError(`can't focus a ${s.host} session`);
-      execFileSync('/usr/bin/open', s.cwd && (s.host === 'vscode' || s.host === 'cursor') ? ['-a', app, s.cwd] : ['-a', app]);
+      execFileSync('/usr/bin/open', ['-a', app]);
       return true;
     }
   }
@@ -430,6 +442,15 @@ function noKeys(s: Session): never {
   throw new RouteError(
     `${s.cli} in ${APP_NAME[s.host] ?? s.host} can't receive keys safely${why[s.host] ?? ''} — run it inside tmux (or Terminal, iTerm, Ghostty 1.4+, WezTerm)`,
   );
+}
+
+/** Through the VS Code / Cursor companion; its refusals become RouteErrors. */
+function editor(s: Session & { host: 'vscode' | 'cursor' }, text: string, enter: boolean): void {
+  try {
+    companionSend(s, text, enter);
+  } catch (e) {
+    throw new RouteError((e as Error).message);
+  }
 }
 
 /** Type one line of text, then Enter unless `enter` is false. */
@@ -457,6 +478,10 @@ export function sendText(s: Session, text: string, enter = true): void {
       if (enter) wezterm(['send-text', '--pane-id', pane, '--no-paste'], '\r');
       return;
     }
+    case 'vscode':
+    case 'cursor':
+      editor({ ...s, host: s.host }, text, enter);
+      return;
     default:
       noKeys(s);
   }
@@ -482,6 +507,11 @@ export function sendKeys(s: Session, keys: readonly string[]): void {
       return;
     case 'wezterm':
       wezterm(['send-text', '--pane-id', String(weztermPane(s)), '--no-paste'], keys.map(keyBytes).join(''));
+      return;
+    case 'vscode':
+    case 'cursor':
+      // Raw bytes, as the terminal would send them (Enter is \r, Escape \x1b, C-c \x03).
+      editor({ ...s, host: s.host }, keys.map(keyBytes).join(''), false);
       return;
     default:
       noKeys(s);

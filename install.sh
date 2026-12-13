@@ -204,6 +204,7 @@ else
   fi
   run_in "$REPO" npm run build
   run_in "$REPO" npm run build -w packages/mcp-server
+  run_in "$REPO" npm run build -w packages/vscode-companion
 fi
 for f in "$CLI" "$MCP" "$PLUGIN_SRC/bin/plugin.js"; do
   [[ -f "$f" ]] || ((DRY_RUN)) || die "$f is missing; run without --skip-build."
@@ -497,6 +498,48 @@ if [[ -d "$CODEX_HOME_DIR" ]] || command -v codex >/dev/null 2>&1; then
 else
   info "Codex not found (no ~/.codex, no codex command); skipped. Run ./install.sh again after installing it."
 fi
+
+# ---------------------------------------------------------------- VS Code / Cursor
+step "VS Code / Cursor: the AgentDeck companion extension"
+COMPANION_ID="agentdeck.agentdeck-companion"
+COMPANION_VERSION="$("$NODE" -p 'require(process.argv[1]).version' "$REPO/packages/vscode-companion/package.json")"
+VSIX="$REPO/packages/vscode-companion/dist/agentdeck-companion-$COMPANION_VERSION.vsix"
+info "It lets the deck show and type into the integrated terminal that runs an agent, and"
+info "reveal Claude Code chat tabs. It only talks to this user over ~/.agentdeck/vscode."
+# editor_cli APP CLI: the editor's own command-line tool (in its bundle, else on PATH).
+editor_cli() {
+  local c
+  for c in "/Applications/$1.app/Contents/Resources/app/bin/$2" "$HOME/Applications/$1.app/Contents/Resources/app/bin/$2"; do
+    [[ -x "$c" ]] && { printf '%s' "$c"; return 0; }
+  done
+  command -v "$2" 2>/dev/null || true
+}
+for spec in "Visual Studio Code|code|.vscode|AGENTDECK_CODE_BIN" "Cursor|cursor|.cursor|AGENTDECK_CURSOR_BIN"; do
+  IFS='|' read -r app cli dir override <<<"$spec"
+  bin="${!override:-$(editor_cli "$app" "$cli")}" # override: tests only
+  if [[ -z "$bin" ]]; then
+    info "$app not found; skipped."
+    continue
+  fi
+  ext_dir="$HOME/$dir/extensions"
+  if [[ -d "$ext_dir/$COMPANION_ID-$COMPANION_VERSION" ]] && ! grep -qF "\"$COMPANION_ID-$COMPANION_VERSION\"" "$ext_dir/.obsolete" 2>/dev/null; then
+    ok "$app has the companion $COMPANION_VERSION"
+    continue
+  fi
+  if ((SKIP_LAUNCH)) && [[ -z "${!override:-}" ]]; then
+    skipped "$bin --install-extension $VSIX"
+    continue
+  fi
+  if [[ ! -f "$VSIX" ]] && ((!DRY_RUN)); then
+    warn "$VSIX is missing; run without --skip-build (or: npm run build -w packages/vscode-companion)."
+    continue
+  fi
+  if run "$bin" --install-extension "$VSIX" --force; then
+    info "Open $app windows start it after a reload (Command Palette > Developer: Reload Window)."
+  else
+    warn "$app did not install the companion; later: $bin --install-extension $VSIX"
+  fi
+done
 
 # ---------------------------------------------------------------- permissions
 step "macOS permissions"

@@ -125,13 +125,28 @@ AgentDeck finds agent CLIs that are already running (`claude`, `codex`, `gemini`
 | Ghostty 1.4+ | `input text` to the terminal with that tty, then `send key "enter"` | `send key` to that terminal (no Meta/Alt chords) | Automation; `macos-applescript` on (default) |
 | Ghostty 1.3 | focus only (the terminal in the session's directory, else the app) | focus only | Ghostty 1.4 for keys, or tmux |
 | WezTerm | `wezterm cli send-text --no-paste` to the pane with that tty | same, as bytes | nothing (the `wezterm` command from WezTerm.app or Homebrew) |
-| kitty, Warp, Alacritty, VS Code, Cursor | focus only | focus only | run the agent in tmux for keys |
+| VS Code, Cursor (integrated terminal) | the companion's `terminal.sendText` to the terminal running the agent, then Enter | same, as bytes | the AgentDeck companion extension (`install.sh` installs it) |
+| VS Code, Cursor (Claude Code chat panel) | none: it takes commands in the editor | none | shown when `editor_sessions: true` (default) |
+| kitty, Warp, Alacritty | focus only | focus only | run the agent in tmux for keys |
 
 Ghostty and WezTerm support is written from their documentation and source and has not yet
 been tried against a live Ghostty or WezTerm. A key is only sent once the exact terminal is
 found by tty; otherwise the deck refuses rather than type into the wrong tab. kitty can only be
 scripted with `allow_remote_control` and `listen_on` set, Warp has no scripting interface and
 Alacritty can't send text to a window, so they get focus only.
+
+**VS Code and Cursor.** An agent key raises the exact editor window (by reopening its folder or
+`.code-workspace`, which focuses the window that has it, never a sub-folder that would open a new
+one), then shows the integrated terminal running the agent. Text and keys need the AgentDeck
+companion extension (`packages/vscode-companion`, installed by `install.sh` with
+`code --install-extension` / `cursor --install-extension`; reload open windows once). In each
+window it publishes the window's folders and terminals to `~/.agentdeck/vscode/` (0700) and
+answers on a socket there; it acts only on a terminal whose shell is an ancestor of the agent's
+process, so it never types into the wrong terminal. Without it, the deck focuses the window and
+refuses keys. Chats in the Claude Code extension's own panel show on the agent keys too
+(`editor_sessions: false` hides them); pressing the key reveals the chat's tab, but nothing outside
+the editor can type into them. With an editor in front, the deck follows its focused window's
+active terminal.
 
 - **Hooks** find their agent from the CLI process that ran them, so status works in any host.
 

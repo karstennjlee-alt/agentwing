@@ -117,6 +117,8 @@ export const deckSchema = z
     launch: z.enum(['terminal', 'tmux']).default('terminal'),
     /** Also show Claude desktop app sessions (they can be shown, not typed into). */
     desktop_sessions: z.boolean().default(false),
+    /** Also show Claude Code chat sessions of the VS Code / Cursor extension (shown, not typed into). */
+    editor_sessions: z.boolean().default(true),
     agents: z.record(agentId, agentSchema),
     clis: z.record(z.string(), cliSchema),
     /** Context window size for the strip's context bar (default: 200k, 1M once past it). */

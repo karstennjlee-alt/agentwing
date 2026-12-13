@@ -8,4 +8,5 @@ export * from './state';
 export * from './sync';
 export * from './terminal';
 export * from './tmux';
+export * from './vscode';
 export * from './yaml-edit';

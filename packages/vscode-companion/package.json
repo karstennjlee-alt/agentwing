@@ -1,0 +1,22 @@
+{
+  "name": "agentdeck-companion",
+  "displayName": "AgentDeck Companion",
+  "description": "Lets AgentDeck (on this Mac) find, focus and type into the integrated terminal that runs an agent CLI, and reveal Claude Code chat sessions, over a per-user unix socket.",
+  "publisher": "agentdeck",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": true
+  },
+  "contributes": {},
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

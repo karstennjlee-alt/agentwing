@@ -1,7 +1,11 @@
 // Prints the tty of the terminal tab in front (or an empty line when no terminal is in
 // front) each time it changes. Run by the AgentDeck plugin with `osascript -l JavaScript`;
 // one long-lived process asking a few times a second is cheap, unlike one osascript per check.
+// With VS Code or Cursor in front it prints `editor:<window>:<terminal>` instead, read from
+// the AgentDeck companion's files in the directory given as the first argument (no
+// Automation permission needed), whenever the focused window or its active terminal changes.
 ObjC.import('Foundation');
+ObjC.import('AppKit');
 // Written straight to stdout, unbuffered (console.log would wait for exit).
 const out = $.NSFileHandle.fileHandleWithStandardOutput;
 const say = (s) => out.writeData($(`${s}\n`).dataUsingEncoding($.NSUTF8StringEncoding));
@@ -21,14 +25,46 @@ function ghosttyApp() {
   return ghostty;
 }
 
-function run() {
+const EDITORS = ['com.microsoft.VSCode', 'com.microsoft.VSCodeInsiders', 'com.todesktop.230313mzl4w4u92'];
+
+/** `editor:<extHostPid>:<active terminal pid>` of the focused companion window, or 'editor:'. */
+function editorFront(dir) {
+  let sig = '';
+  try {
+    const fm = $.NSFileManager.defaultManager;
+    const names = ObjC.deepUnwrap(fm.contentsOfDirectoryAtPathError(dir, null)) || [];
+    let best = 0;
+    for (const n of names) {
+      if (!/^\d+\.json$/.test(n)) continue;
+      const text = ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(`${dir}/${n}`, $.NSUTF8StringEncoding, null));
+      if (!text) continue;
+      const w = JSON.parse(text);
+      if (!w.focused || w.at < best) continue;
+      best = w.at;
+      const t = (w.terminals || []).find((x) => x.active);
+      sig = `${w.extHostPid}:${t && t.pid ? t.pid : ''}`;
+    }
+  } catch (e) {}
+  return `editor:${sig}`;
+}
+
+function run(argv) {
+  const editorDir = argv && argv[0];
   let last = null;
   for (;;) {
     let tty = '';
-    try {
-      const t = Application('Terminal');
-      if (t.running() && t.frontmost()) tty = t.windows[0].selectedTab.tty();
-    } catch (e) {}
+    if (editorDir) {
+      try {
+        const id = ObjC.unwrap($.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier);
+        if (EDITORS.includes(id)) tty = editorFront(editorDir);
+      } catch (e) {}
+    }
+    if (!tty) {
+      try {
+        const t = Application('Terminal');
+        if (t.running() && t.frontmost()) tty = t.windows[0].selectedTab.tty();
+      } catch (e) {}
+    }
     if (!tty) {
       try {
         const i = Application('iTerm');
@@ -45,6 +81,8 @@ function run() {
       last = tty;
       say(tty);
     }
-    delay(0.15);
+    // Spin the run loop rather than sleep: NSWorkspace learns of app switches from
+    // notifications delivered there, so frontmostApplication would otherwise go stale.
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.15));
   }
 }

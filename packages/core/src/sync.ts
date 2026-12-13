@@ -7,9 +7,10 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DeckConfig } from './config';
-import { frontTty, tmuxClients } from './route';
-import { discover, type Session } from './sessions';
+import { frontApp, frontTty, tmuxClients } from './route';
+import { discover, isEditorChat, type Session } from './sessions';
 import { updateState, type Binding, type DeckState } from './state';
+import { editorFrontPid } from './vscode';
 
 const PENDING_MS = 30_000;
 
@@ -30,13 +31,16 @@ export function bindingToSession(b: Binding): Session {
   return { ...b, host: b.host as Session['host'] };
 }
 
+/** Sessions shown but not typed into: the Claude desktop app's and the editor extension's chats. */
+const showOnly = (x: Session): boolean => x.host === 'desktop' || isEditorChat(x);
+
 /**
  * Which sessions get a key, best first: terminal sessions (they can take commands) oldest
- * first, then Claude desktop sessions, most recently active first.
+ * first, then Claude desktop and VS Code / Cursor chat sessions, most recently active first.
  */
 export function rank(sessions: Session[]): Session[] {
-  const term = sessions.filter((x) => x.host !== 'desktop').sort((a, b) => a.pid - b.pid);
-  const desk = sessions.filter((x) => x.host === 'desktop').sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0));
+  const term = sessions.filter((x) => !showOnly(x)).sort((a, b) => a.pid - b.pid);
+  const desk = sessions.filter(showOnly).sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0));
   return [...term, ...desk];
 }
 
@@ -94,9 +98,10 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
 export function sync(deck: DeckConfig): boolean {
   return updateState((s) => {
     const known = new Map(Object.values(s.bindings).map((b) => [b.pid, b]));
-    const sessions = discover((pid) => known.get(pid)?.cwd).filter((x) => deck.desktop_sessions || x.host !== 'desktop');
+    const sessions = discover((pid) => known.get(pid)?.cwd, { desktop: deck.desktop_sessions, editor: deck.editor_sessions });
     for (const x of sessions) {
-      // Desktop sessions name their session id; terminal ones learn their transcript from hooks.
+      // Desktop and editor chat sessions name their session id; terminal ones learn their
+      // transcript from hooks.
       x.transcript ??= (x.sessionId ? transcriptFor(x.sessionId) : null) ?? known.get(x.pid)?.transcript;
       if (!x.transcript) continue;
       x.lastActive = mtime(x.transcript);
@@ -181,9 +186,10 @@ export function sessionTitle(transcript: string): string | null {
 }
 
 /** Make the agent in the given terminal tab active (the plugin's front-tab watcher calls
- *  this the moment you switch tabs). Returns true when the active agent changed. */
-export function follow(tty: string): boolean {
-  return updateState((s) => followFront(s, tty));
+ *  this the moment you switch tabs) — with no tty, the agent in front in VS Code / Cursor.
+ *  Returns true when the active agent changed. */
+export function follow(tty: string | null): boolean {
+  return updateState((s) => (tty ? followFront(s, tty) : followEditor(s)));
 }
 
 const contextCache = new Map<string, { size: number; ctx: { used: number; max: number } | null }>();
@@ -229,13 +235,23 @@ export function contextUse(transcript: string, window?: number): { used: number;
 
 /** Make the agent whose tab is in front the active one, so command keys go where you are. */
 function followFront(s: DeckState, tty: string | null = frontTty()): void {
-  if (!tty) return;
+  if (!tty) return followEditor(s);
   const bindings = Object.entries(s.bindings);
   let hit = bindings.find(([, b]) => b.tty === tty && b.host !== 'tmux')?.[0];
   if (!hit) {
     const session = tmuxClients().get(tty); // a tab showing a tmux session
     if (session) hit = bindings.find(([, b]) => b.tmuxSession === session)?.[0];
   }
+  if (hit && s.active !== hit) s.active = hit;
+}
+
+/** VS Code / Cursor in front: the agent in the focused window's active terminal (or its one
+ *  Claude Code chat), as the companion extension reports them. */
+function followEditor(s: DeckState): void {
+  const bindings = Object.entries(s.bindings).filter(([, b]) => b.host === 'vscode' || b.host === 'cursor');
+  if (bindings.length === 0) return;
+  const pid = editorFrontPid(frontApp(), bindings.map(([, b]) => b));
+  const hit = pid === null ? undefined : bindings.find(([, b]) => b.pid === pid)?.[0];
   if (hit && s.active !== hit) s.active = hit;
 }
 

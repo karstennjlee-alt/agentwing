@@ -59,7 +59,9 @@ export function processTable(): Map<number, Proc> {
     if (!m) continue;
     table.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), tty: m[3]!, comm: m[4]!, args: m[4]! });
   }
-  const onTty = [...table.values()].filter((p) => (p.tty !== '??' && p.tty !== '-') || isDesktopExe(p.comm)).map((p) => p.pid);
+  const onTty = [...table.values()]
+    .filter((p) => (p.tty !== '??' && p.tty !== '-') || isDesktopExe(p.comm) || isClaudeExtensionExe(p.comm))
+    .map((p) => p.pid);
   if (onTty.length > 0) {
     const r = spawnSync('/bin/ps', ['-ww', '-o', 'pid=,args=', '-p', onTty.join(',')], { encoding: 'utf8' });
     for (const line of (r.stdout ?? '').split('\n')) {
@@ -168,14 +170,24 @@ export function agentAncestor(pid = process.ppid, table = processTable()): numbe
   return null;
 }
 
-/** Every agent CLI attached to a terminal. `knownCwd` skips lsof for pids seen before. */
-export function discover(knownCwd: (pid: number) => string | null | undefined = () => undefined): Session[] {
+export interface DiscoverOptions {
+  /** Claude desktop app sessions (default true). */
+  desktop?: boolean;
+  /** Claude Code chat sessions of the VS Code / Cursor extension (default true). */
+  editor?: boolean;
+}
+
+/**
+ * Every agent CLI attached to a terminal, plus Claude desktop and editor-extension sessions.
+ * `knownCwd` skips lsof for pids seen before.
+ */
+export function discover(knownCwd: (pid: number) => string | null | undefined = () => undefined, opts: DiscoverOptions = {}): Session[] {
   const table = processTable();
   let panes: Map<string, { pane: string; session: string }> | null = null;
   const sessions: Session[] = [];
   for (const proc of table.values()) {
     if (proc.tty === '??' || proc.tty === '-') {
-      const d = desktopSession(proc);
+      const d = (opts.desktop !== false ? desktopSession(proc) : null) ?? (opts.editor !== false ? extensionSession(proc, table) : null);
       if (d) sessions.push({ ...d, cwd: knownCwd(proc.pid) ?? cwdOf(proc.pid) });
       continue;
     }
@@ -215,3 +227,23 @@ function desktopSession(proc: { pid: number; comm: string; args: string }): Omit
   const id = sessionIdOf(proc.args);
   return { pid: proc.pid, cli: 'claude', tty: '', host: 'desktop', ...(id ? { sessionId: id } : {}) };
 }
+
+// ── Claude Code extension in VS Code / Cursor ──────────────────────────────────
+// The extension's chat runs one `claude` per conversation as a child of the window's
+// extension host, with no tty: …/extensions/anthropic.claude-code-<ver>/resources/
+// native-binary/claude --output-format stream-json … [--resume <id> | --session-id <id>].
+// It can't take keys from outside the editor: the deck shows it and brings it forward.
+
+/** The `claude` binary bundled in the Claude Code extension (VS Code, Insiders, Cursor, …). */
+export const isClaudeExtensionExe = (comm: string): boolean =>
+  /\/extensions\/anthropic\.claude-code-[^/]+\/resources\/native-binar(?:y|ies)(?:\/[^/]+)?\/claude$/.test(comm);
+
+function extensionSession(proc: Proc, table: Map<number, Proc>): Omit<Session, 'cwd'> | null {
+  if (!isClaudeExtensionExe(proc.comm) || !proc.args.includes('stream-json')) return null; // not a chat (a one-shot helper)
+  const host = hostOf(proc.pid, table);
+  const id = sessionIdOf(proc.args);
+  return { pid: proc.pid, cli: 'claude', tty: '', host: host === 'cursor' ? 'cursor' : 'vscode', ...(id ? { sessionId: id } : {}) };
+}
+
+/** A Claude Code extension chat session (shown in the editor, no terminal). */
+export const isEditorChat = (s: { host: string; tty: string }): boolean => (s.host === 'vscode' || s.host === 'cursor') && !s.tty;
