@@ -224,6 +224,8 @@ function fade(hex: string, a: number): string {
 
 // Coffee: a little white mug with a dark brew and a wisp of steam.
 const MUG = { rows: ['WCCW.', 'WWWWH', 'WWWW.'], palette: { W: '#F3EEE6', C: '#6B3E26', H: '#D9D2C5' } };
+/** A boba milk tea: straw, domed lid, tea, and tapioca pearls settled at the bottom. */
+const BOBA = { rows: ['..P.', '..P.', 'LLLL', 'TTTT', 'TBTB', 'BTBT'], palette: { P: '#FF7A9C', L: '#EDE7F6', T: '#D8B48A', B: '#3A2418' } };
 const STEAM: string[][] = [
   ['.S', 'S.', '.S'],
   ['S.', '.S', 'S.'],
@@ -409,6 +411,34 @@ export const IDLE: Record<string, IdleAnim> = {
       out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor(0), heart(-1)] });
       out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor(1), heart(-2)] });
       for (let i = 2; i < 8; i++) out.push({ sprite: s, dx: 0, dy: 0, props: floor(i) });
+      return out;
+    },
+  },
+  // Boba: the same break with a milk tea — cup on the floor, a long sip through the straw
+  // (the pearls go up the straw), a heart.
+  boba: {
+    label: 'Boba break',
+    fps: 5,
+    frames(name) {
+      const s = rest(name);
+      const foot = s && footOf(s);
+      if (!s || !foot) return null;
+      const e = findEyes(s)!;
+      const floor: Prop[] = [{ ...BOBA, x: 11, y: foot.r - 5 }];
+      const sipAt = (pearl: number): Prop[] => {
+        const cup = { ...BOBA, x: Math.round(e.mid) - 2, y: e.bottom };
+        // A pearl travelling up the straw while it sips.
+        return pearl < 0 ? [cup] : [cup, { rows: ['B'], palette: { B: '#3A2418' }, x: cup.x + 2, y: cup.y + 1 - pearl }];
+      };
+      const heart = (y: number): Prop => ({ rows: ['H.H', 'HHH', '.H.'], palette: { H: '#FF7A9C' }, x: 12, y });
+      const bliss = eyelids(s, 'happy');
+      const out: ExtraFrame[] = [];
+      for (let i = 0; i < 16; i++) out.push({ sprite: i === 11 ? blinkAt(s).sprite : s, dx: 0, dy: 0, props: floor });
+      out.push({ sprite: s, dx: 0, dy: 0, props: sipAt(-1) });
+      for (const pearl of [0, 1, -1, 0, 1]) out.push({ sprite: bliss, dx: 0, dy: pearl === 1 ? -0.5 : 0, props: sipAt(pearl) });
+      out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor, heart(-1)] });
+      out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor, heart(-2)] });
+      for (let i = 0; i < 6; i++) out.push({ sprite: s, dx: 0, dy: 0, props: floor });
       return out;
     },
   },
