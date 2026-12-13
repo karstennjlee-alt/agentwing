@@ -280,7 +280,7 @@ function writeIfChanged(file: string, bytes: Uint8Array): boolean {
 
 export const MARQUEE_FPS = 10;
 const MARQUEE_STEP = 2; // native px per frame: 20 px/s
-const MARQUEE_GAP = 28; // native px between the end of the title and its next start
+const MARQUEE_GAP = 24; // native px between the end of the title and its next start
 
 /**
  * A long title scrolls: frames of the native key with the title band sliding left, or null
@@ -302,13 +302,16 @@ function titleStrip(title: string, fill: string, bgColor: string): { pixels: Uin
     svgDoc(wideU, bandH, bgColor, `<text x="0" y="${TITLE.base - TITLE.top}" font-family="${SANS}" font-weight="bold" font-size="${TITLE.size}" fill="${fill}">${esc(title)}</text>`, Math.round(wideU * s)),
   );
   scale = prev;
+  // Ink width: the last column with a clearly lit pixel. (Skip the bottom row: the band is a
+  // fraction of a pixel taller than the image, so that row is blended and never pure bg.)
   const bg = strip.pixels.subarray(0, 4);
+  const lit = (i: number): boolean =>
+    Math.abs(strip.pixels[i]! - bg[0]!) + Math.abs(strip.pixels[i + 1]! - bg[1]!) + Math.abs(strip.pixels[i + 2]! - bg[2]!) > 60;
   let ink = 0;
   for (let x = strip.width - 1; x >= 0 && !ink; x--) {
-    for (let y = 0; y < strip.height; y++) {
-      const i = (y * strip.width + x) * 4;
-      if (strip.pixels[i] !== bg[0] || strip.pixels[i + 1] !== bg[1] || strip.pixels[i + 2] !== bg[2]) {
-        ink = x + 1;
+    for (let y = 0; y < strip.height - 1; y++) {
+      if (lit((y * strip.width + x) * 4)) {
+        ink = x + 2; // keep the anti-aliased edge
         break;
       }
     }
