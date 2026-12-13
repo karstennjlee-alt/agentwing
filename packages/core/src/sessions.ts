@@ -8,7 +8,19 @@ import { tmuxBin } from './tmux';
 
 export const KNOWN_CLIS = ['claude', 'codex', 'gemini', 'aider', 'opencode', 'goose'] as const;
 
-export type Host = 'tmux' | 'terminal' | 'iterm' | 'ghostty' | 'vscode' | 'cursor' | 'desktop' | 'unknown';
+export type Host =
+  | 'tmux'
+  | 'terminal'
+  | 'iterm'
+  | 'ghostty'
+  | 'wezterm'
+  | 'kitty'
+  | 'warp'
+  | 'alacritty'
+  | 'vscode'
+  | 'cursor'
+  | 'desktop'
+  | 'unknown';
 
 export interface Session {
   pid: number;
@@ -59,31 +71,73 @@ export function processTable(): Map<number, Proc> {
   return table;
 }
 
-/** The CLI a process is, from its executable or — for node/bun/python launchers — its script. */
-export function cliOf(args: string): string | null {
+const isKnown = (name: string): boolean => (KNOWN_CLIS as readonly string[]).includes(name);
+
+/** A version-numbered executable, as native installers lay them out (…/claude/versions/2.1.211). */
+const VERSION_EXE = /^v?\d+\.\d+\.\d+(?:[-+][\w.]+)?$/;
+
+/** The CLI a version-named executable belongs to: the nearest known CLI name among its parent dirs. */
+function cliOfVersionPath(path: string): string | null {
+  const parts = path.split('/');
+  if (!VERSION_EXE.test(parts.at(-1) ?? '')) return null;
+  for (let i = parts.length - 2; i >= 0; i--) {
+    const seg = parts[i]!.replace(/^\./, ''); // ~/.claude/…, ~/.codex/…
+    if (isKnown(seg)) return seg;
+  }
+  return null;
+}
+
+/**
+ * The CLI a process is, from its executable or — for node/bun/python launchers — its script.
+ * `comm` (ps's executable path) helps with native installs, whose executable is named after
+ * its version: ps can show `2.1.211` or `~/.local/share/claude/versions/2.1.211`, with the
+ * CLI's name only in argv[0] or in the path.
+ */
+export function cliOf(args: string, comm?: string): string | null {
   const argv = args.split(/\s+/);
   const exe = basename(argv[0] ?? '');
-  if ((KNOWN_CLIS as readonly string[]).includes(exe)) return exe;
+  if (isKnown(exe)) return exe;
   if (/^(node|bun|python3?|deno)$/.test(exe)) {
     const script = argv.slice(1).find((a) => !a.startsWith('-'));
     const name = script ? basename(script).replace(/\.(m?js|py)$/, '') : '';
-    if ((KNOWN_CLIS as readonly string[]).includes(name)) return name;
+    if (isKnown(name)) return name;
     // npm installs run as .../node_modules/@openai/codex/bin/codex.js and the like.
     const hit = KNOWN_CLIS.find((c) => script?.includes(`/${c}/`) || script?.includes(`/${c}-cli/`));
     if (hit) return hit;
+    return null;
   }
+  // Native installs: a version-named executable under a directory named after the CLI.
+  const viaArgs = cliOfVersionPath(argv[0] ?? '');
+  if (viaArgs) return viaArgs;
+  if (comm && comm !== args) {
+    const commExe = basename(comm);
+    // comm is the bare version (or the versioned path) while argv[0] says `claude`: handled
+    // above; here argv[0] is something else, so trust only a versioned path in comm.
+    if (VERSION_EXE.test(commExe)) return cliOfVersionPath(comm);
+  }
+  return null;
+}
+
+/** Which app hosts a process, from the executable path of one ancestor (exported for tests). */
+export function hostOfExe(args: string): Host | null {
+  if (/(^|\/)tmux(\s|$|:)/.test(args)) return 'tmux';
+  if (args.includes('/Terminal.app/')) return 'terminal';
+  if (args.includes('/iTerm.app/') || args.includes('/iTerm2.app/')) return 'iterm';
+  if (/\/[Gg]hostty(\.app)?\//.test(args) || /(^|\/)ghostty(\s|$)/.test(args)) return 'ghostty';
+  // WezTerm: the GUI (wezterm-gui) or, with a mux domain, wezterm-mux-server owns the pty.
+  if (args.includes('/WezTerm.app/') || /(^|\/)wezterm(-gui|-mux-server)?(\s|$)/.test(args)) return 'wezterm';
+  if (args.includes('/kitty.app/') || /(^|\/)kitty(\s|$)/.test(args)) return 'kitty';
+  if (/\/Warp(Preview)?\.app\//.test(args)) return 'warp';
+  if (args.includes('/Alacritty.app/') || /(^|\/)alacritty(\s|$)/.test(args)) return 'alacritty';
+  if (args.includes('/Cursor.app/')) return 'cursor';
+  if (args.includes('/Visual Studio Code.app/') || args.includes('/Code.app/')) return 'vscode';
   return null;
 }
 
 function hostOf(pid: number, table: Map<number, Proc>): Host {
   for (let p = table.get(pid)?.ppid, hops = 0; p && p > 1 && hops < 40; p = table.get(p)?.ppid, hops++) {
-    const args = table.get(p)?.args ?? '';
-    if (/(^|\/)tmux(\s|$|:)/.test(args)) return 'tmux';
-    if (args.includes('/Terminal.app/')) return 'terminal';
-    if (args.includes('/iTerm.app/') || args.includes('/iTerm2.app/')) return 'iterm';
-    if (/\/[Gg]hostty(\.app)?\//.test(args) || /(^|\/)ghostty(\s|$)/.test(args)) return 'ghostty';
-    if (args.includes('/Cursor.app/')) return 'cursor';
-    if (args.includes('/Visual Studio Code.app/') || args.includes('/Code.app/')) return 'vscode';
+    const host = hostOfExe(table.get(p)?.args ?? '');
+    if (host) return host;
   }
   return 'unknown';
 }
@@ -109,7 +163,7 @@ function tmuxPanes(): Map<string, { pane: string; session: string }> {
 export function agentAncestor(pid = process.ppid, table = processTable()): number | null {
   for (let p: number | undefined = pid, hops = 0; p && p > 1 && hops < 20; p = table.get(p)?.ppid, hops++) {
     const proc = table.get(p);
-    if (proc && cliOf(proc.args)) return p;
+    if (proc && cliOf(proc.args, proc.comm)) return p;
   }
   return null;
 }
@@ -125,11 +179,11 @@ export function discover(knownCwd: (pid: number) => string | null | undefined = 
       if (d) sessions.push({ ...d, cwd: knownCwd(proc.pid) ?? cwdOf(proc.pid) });
       continue;
     }
-    const cli = cliOf(proc.args);
+    const cli = cliOf(proc.args, proc.comm);
     if (!cli) continue;
     // A CLI started by another CLI's process (a wrapper, or a subagent) is not a new session.
     const parent = table.get(proc.ppid);
-    if (parent && cliOf(parent.args) && parent.tty === proc.tty) continue;
+    if (parent && cliOf(parent.args, parent.comm) && parent.tty === proc.tty) continue;
     const tty = `/dev/${proc.tty}`;
     const host = hostOf(proc.pid, table);
     const cached = knownCwd(proc.pid);

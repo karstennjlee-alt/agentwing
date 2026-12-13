@@ -6,6 +6,21 @@ ObjC.import('Foundation');
 const out = $.NSFileHandle.fileHandleWithStandardOutput;
 const say = (s) => out.writeData($(`${s}\n`).dataUsingEncoding($.NSUTF8StringEncoding));
 
+// Ghostty 1.4+ exposes each terminal's tty (1.3 has no tty: this then finds nothing and the
+// deck simply doesn't follow Ghostty tabs). UNTESTED against a live Ghostty. Looked up once a
+// minute at most, so a Mac without Ghostty doesn't pay a failed lookup every tick.
+let ghostty = null;
+let ghosttyTried = 0;
+function ghosttyApp() {
+  if (!ghostty && Date.now() - ghosttyTried > 60000) {
+    ghosttyTried = Date.now();
+    try {
+      ghostty = Application('Ghostty');
+    } catch (e) {}
+  }
+  return ghostty;
+}
+
 function run() {
   let last = null;
   for (;;) {
@@ -18,6 +33,12 @@ function run() {
       try {
         const i = Application('iTerm');
         if (i.running() && i.frontmost()) tty = i.currentWindow.currentSession.tty();
+      } catch (e) {}
+    }
+    if (!tty) {
+      try {
+        const g = ghosttyApp();
+        if (g && g.running() && g.frontmost()) tty = g.frontWindow.selectedTab.focusedTerminal.tty();
       } catch (e) {}
     }
     if (tty !== last) {

@@ -122,7 +122,16 @@ AgentDeck finds agent CLIs that are already running (`claude`, `codex`, `gemini`
 | tmux | `send-keys` to the pane | same | nothing |
 | iTerm2 | `write text` to the session with that tty | same, as bytes | Automation |
 | Terminal | `do script` in the tab with that tty | focus the tab, verify it is in front, then keystrokes | Automation; Accessibility for keys |
-| Ghostty, VS Code, Cursor | focus only | focus only | run the agent in tmux for keys |
+| Ghostty 1.4+ | `input text` to the terminal with that tty, then `send key "enter"` | `send key` to that terminal (no Meta/Alt chords) | Automation; `macos-applescript` on (default) |
+| Ghostty 1.3 | focus only (the terminal in the session's directory, else the app) | focus only | Ghostty 1.4 for keys, or tmux |
+| WezTerm | `wezterm cli send-text --no-paste` to the pane with that tty | same, as bytes | nothing (the `wezterm` command from WezTerm.app or Homebrew) |
+| kitty, Warp, Alacritty, VS Code, Cursor | focus only | focus only | run the agent in tmux for keys |
+
+Ghostty and WezTerm support is written from their documentation and source and has not yet
+been tried against a live Ghostty or WezTerm. A key is only sent once the exact terminal is
+found by tty; otherwise the deck refuses rather than type into the wrong tab. kitty can only be
+scripted with `allow_remote_control` and `listen_on` set, Warp has no scripting interface and
+Alacritty can't send text to a window, so they get focus only.
 
 - **Hooks** find their agent from the CLI process that ran them, so status works in any host.
 
