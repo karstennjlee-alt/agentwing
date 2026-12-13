@@ -20,6 +20,7 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  DANCES,
   keyAt,
   runningApps,
   follow,
@@ -133,13 +134,16 @@ function main(argv: string[]): number {
         return 0;
       }
       case 'dance': {
-        // agentdeck dance [seconds] [agent…] — every agent by default.
+        // agentdeck dance [seconds] [dance] [agent…] — the theme's dance, every agent by default.
         const deck = loadDeck();
+        const rest = args.slice(1);
+        const style = rest.find((a) => (DANCES as readonly string[]).includes(a));
+        const who = rest.filter((a) => a !== style);
+        const agents = who.length ? who : Object.keys(deck.agents);
         const secs = Math.min(60, Math.max(1, Number(args[0]) || 8));
-        const who = args.slice(1).length ? args.slice(1) : Object.keys(deck.agents);
-        dance(who, secs * 1000);
+        dance(agents, secs * 1000, style);
         render();
-        console.log(`dancing: ${who.join(', ')} for ${secs}s`);
+        console.log(`dancing${style ? ` ${style}` : ''}: ${agents.join(', ')} for ${secs}s`);
         return 0;
       }
       case 'set-key': {

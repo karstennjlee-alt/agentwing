@@ -9,6 +9,9 @@ theme:
   background: "#050505" # key canvas; try "#121216" (charcoal) if you prefer
   foreground: "#EDEDED"
   muted: "#6B6B73"
+  # costume: santa # what the mascots wear: none | santa | chef | sunglasses | party | headphones | bowtie | crown (an agent can set its own)
+  # idle: shuffle # idle animations: shuffle | none | blink | look | yawn | tap | doze | wave | coffee
+  # done_dance: victory # when a session finishes; any dance: haidilao | classic | moonwalk | robot | disco | sprinkler | victory | random
   font: avenir # titles, labels, status: helvetica | avenir | sf-compact | menlo
   command_font: menlo # command keys (/compact …)
   # dance: haidilao # how mascots dance (agentdeck dance): haidilao | classic

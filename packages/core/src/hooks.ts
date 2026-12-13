@@ -1,6 +1,7 @@
 // Agent lifecycle hooks → agent state. The hook finds its agent by walking up to the CLI
 // process that ran it and looking up which agent key shows that process — no tmux and no
 // per-agent configuration needed.
+import { loadDeck } from './config';
 import type { DeckConfig } from './config';
 import { agentAncestor } from './sessions';
 import { readState, setAgentState, updateState, type AgentState } from './state';
@@ -59,17 +60,26 @@ export function handleHook(deck: DeckConfig, event: string, payload: HookPayload
   }
   const next = stateForEvent(event, payload, readState().agents[agent]?.state ?? 'offline');
   if (!next || !setAgentState(agent, next)) return null;
-  if (next === 'done') dance([agent], DONE_DANCE_MS); // a little celebration when it finishes
+  if (next === 'done') dance([agent], DONE_DANCE_MS, doneDance()); // a little celebration when it finishes
   return agent;
 }
 
 export const DONE_DANCE_MS = 6000;
 
 /** Make these agents' mascots dance for `ms` (the plugin plays the frames). */
-export function dance(agents: string[], ms: number, now = Date.now()): void {
+export function dance(agents: string[], ms: number, style?: string, now = Date.now()): void {
   updateState((s) => {
     const until = now + ms;
     const keep = s.dancing && now < s.dancing.until ? s.dancing.agents : [];
-    s.dancing = { agents: [...new Set([...keep, ...agents])], until: Math.max(until, s.dancing?.until ?? 0) };
+    s.dancing = { agents: [...new Set([...keep, ...agents])], until: Math.max(until, s.dancing?.until ?? 0), ...(style ? { style } : {}) };
   });
+}
+
+/** The deck's dance for a finished session (victory unless deck.yaml says otherwise). */
+function doneDance(): string {
+  try {
+    return loadDeck().theme.done_dance;
+  } catch {
+    return 'victory';
+  }
 }

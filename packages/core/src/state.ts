@@ -35,7 +35,7 @@ export interface DeckState {
   /** A `confirm` key pressed once: a second press of the same slot before `until` sends it. */
   armed?: { slot: number; until: number } | null;
   /** Agents whose mascot is dancing, until a time (ms since epoch). */
-  dancing?: { agents: string[]; until: number } | null;
+  dancing?: { agents: string[]; until: number; style?: string } | null;
   /** `agentdeck font test`: each column of keys drawn in a different font. */
   fontTest?: boolean | 'serif';
   /** `agentdeck app-style test`: the bottom row shows each app-key style. */

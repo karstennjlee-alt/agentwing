@@ -1,0 +1,683 @@
+// More dances for the crab mascots: the moonwalk, the robot, a disco point, the sprinkler and a
+// victory dance for a finished task. Each crab is built from a kit: its torso standing and
+// squatting (arms removed), plus its own way of holding each arm pose. Arm pixels that reach
+// outside the 13×8 sprite, and anything the crab wears or holds (a fedora, shades, a party
+// hat, an antenna, a disco ball, water, confetti), come back as props drawn with the sprite.
+import type { Sprite } from './sprites';
+
+/** Extra pixels drawn with the sprite, in sprite-pixel units relative to the sprite's top-left
+ *  (may extend up to 3 px outside the 13×8 box on any side). `rows` use single chars mapped by
+ *  `palette` to CSS colours; '.' is transparent; the special colour 'body' means the agent's colour. */
+export interface Prop {
+  rows: string[];
+  palette: Record<string, string>;
+  x: number;
+  y: number;
+}
+export interface ExtraFrame {
+  sprite: Sprite;
+  dx: number;
+  dy: number;
+  beat?: 'pop' | 'down' | 'up';
+  props?: Prop[];
+}
+export interface Dance {
+  label: string;
+  bpm: number;
+  framesPerBeat: number;
+  /** null → mascot not supported (falls back). */
+  frames(mascot: string): ExtraFrame[] | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kits
+
+type Cell = readonly [number, number];
+/** How an arm is held. Drawn for the crab's left (the viewer's left); the right is the mirror. */
+type Arm =
+  | 'tuck' // tucked away (none)
+  | 'out' // the crab's resting claw
+  | 'up' // raised beside the head
+  | 'low' // hanging low by the hip
+  | 'hip' // claw on the hip, elbow out
+  | 'head' // claw resting on top of the head (or hat)
+  | 'elbowUp' // robot: upper arm level, forearm straight up
+  | 'elbowDown' // robot: upper arm level, forearm straight down
+  | 'point' // disco: straight up and out, diagonally
+  | 'pointDown' // disco: down and out, diagonally
+  | 'out1' // sprinkler: arm pointing out, foreshortened…
+  | 'out2'
+  | 'out3'; // …to full length
+type Legs = 'stand' | 'squat' | 'walkA' | 'walkB' | 'tiptoe';
+/** How a claw ends on the generic (robot, disco, sprinkler) arms. */
+type Tip = 'nip' | 'pincer' | 'hook' | 'fist' | 'none';
+
+interface Kit {
+  stand: Sprite;
+  squat: Sprite;
+  legs: Record<Legs, string>;
+  /** The crab's own arm poses (left arm); generic poses are built from `shoulder`. */
+  arms: Partial<Record<Arm, readonly Cell[]>>;
+  /** The first arm pixel next to the body at shoulder height (left side). */
+  shoulder: Cell;
+  tip: Tip;
+  /** Top row of the head and its first/last column (standing). */
+  head: { row: number; x0: number; x1: number };
+  /** Top eye row and how many rows the eyes take (standing). */
+  eyes: { row: number; h: number };
+}
+
+const WIDE_LEGS: Record<Legs, string> = {
+  stand: '..X.X...X.X..',
+  squat: '.X..X...X..X.',
+  walkA: '...XX...X.X..',
+  walkB: '..X.X...XX...',
+  tiptoe: '.....X.X.....',
+};
+const NARROW_LEGS: Record<Legs, string> = {
+  stand: '...X.X.X.X...',
+  squat: '.X..X...X..X.',
+  walkA: '....XX.X.X...',
+  walkB: '...X.X.XX....',
+  tiptoe: '.....X.X.....',
+};
+
+const KITS: Record<string, Kit> = {
+  crab: {
+    stand: [
+      '...XXXXXXX...',
+      '..XXXXXXXXX..',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '..X.X...X.X..',
+    ],
+    squat: [
+      '.............',
+      '...XXXXXXX...',
+      '..XXXXXXXXX..',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '.X..X...X..X.',
+    ],
+    legs: WIDE_LEGS,
+    arms: {
+      out: [[0, 3], [1, 3], [0, 4], [1, 4]],
+      up: [[0, 0], [0, 1], [0, 2], [1, 2]],
+      low: [[1, 5], [0, 5], [0, 6]],
+      hip: [[1, 4], [0, 5], [1, 6]],
+      head: [[1, 2], [1, 1], [1, 0], [2, -1], [3, -1]],
+    },
+    shoulder: [1, 3],
+    tip: 'nip',
+    head: { row: 0, x0: 3, x1: 9 },
+    eyes: { row: 2, h: 2 },
+  },
+  'crab-alt': {
+    stand: [
+      '.............',
+      '.............',
+      '...XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '...XXXXXXX...',
+      '...X.X.X.X...',
+    ],
+    squat: [
+      '.............',
+      '.............',
+      '.............',
+      '...XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '.X..X...X..X.',
+    ],
+    legs: NARROW_LEGS,
+    arms: {
+      out: [[1, 4], [0, 3], [1, 3], [0, 5], [1, 5]],
+      up: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], [1, 3]],
+      low: [[1, 5], [0, 4], [0, 5], [0, 6]],
+      hip: [[1, 4], [0, 5], [1, 6], [2, 6]],
+      head: [[1, 3], [1, 2], [1, 1], [2, 0], [0, 0]],
+    },
+    shoulder: [1, 4],
+    tip: 'pincer',
+    head: { row: 2, x0: 3, x1: 9 },
+    eyes: { row: 3, h: 2 },
+  },
+  'crab-stalk': {
+    stand: [
+      '..XX.....XX..',
+      '...X.....X...',
+      '..XXXXXXXXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '...XXXXXXX...',
+      '..X.X...X.X..',
+    ],
+    squat: [
+      '.............',
+      '..XX.....XX..',
+      '...X.....X...',
+      '..XXXXXXXXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '...XXXXXXX...',
+      '.X..X...X..X.',
+    ],
+    legs: WIDE_LEGS,
+    arms: {
+      out: [[0, 3], [0, 4], [1, 4]],
+      up: [[0, 0], [0, 1], [0, 2], [1, 2]],
+      low: [[1, 5], [0, 5], [0, 6]],
+      hip: [[1, 4], [0, 5], [1, 6], [2, 6]],
+      head: [[1, 3], [1, 2], [1, 1], [1, 0]],
+    },
+    shoulder: [1, 4],
+    tip: 'hook',
+    head: { row: 2, x0: 4, x1: 8 }, // between the eyestalks
+    eyes: { row: 3, h: 1 },
+  },
+  'crab-fists': {
+    stand: [
+      '.............',
+      '...XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '...XXXXXXX...',
+      '...XXXXXXX...',
+      '...XXXXXXX...',
+      '..X.X...X.X..',
+    ],
+    squat: [
+      '.............',
+      '.............',
+      '...XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '...XXXXXXX...',
+      '...XXXXXXX...',
+      '.X..X...X..X.',
+    ],
+    legs: WIDE_LEGS,
+    arms: {
+      out: [[1, 3], [0, 4], [1, 4], [0, 5], [1, 5]],
+      up: [[0, 0], [1, 0], [0, 1], [1, 1], [1, 2]],
+      low: [[2, 4], [0, 5], [1, 5], [0, 6], [1, 6]],
+      hip: [[1, 4], [2, 4], [1, 5], [2, 5]],
+      head: [[1, 2], [1, 1], [1, 0], [2, 0], [1, -1], [2, -1]],
+    },
+    shoulder: [1, 3],
+    tip: 'fist',
+    head: { row: 1, x0: 3, x1: 9 },
+    eyes: { row: 2, h: 2 },
+  },
+  // The round crab dances a row lower than it rests, so its claws have room to go up.
+  'crab-round': {
+    stand: [
+      '.............',
+      '....XXXXX....',
+      '..XXXXXXXXX..',
+      '.XXXEEXEEXXX.',
+      '.XXXEEXEEXXX.',
+      '.XXXXXXXXXXX.',
+      '..XXXXXXXXX..',
+      '...X.X.X.X...',
+    ],
+    squat: [
+      '.............',
+      '.............',
+      '....XXXXX....',
+      '.XXXXXXXXXXX.',
+      '.XXXEEXEEXXX.',
+      '.XXXEEXEEXXX.',
+      '..XXXXXXXXX..',
+      '.X..X...X..X.',
+    ],
+    legs: NARROW_LEGS,
+    arms: {
+      out: [[0, 4], [0, 3]],
+      up: [[0, 0], [0, 1], [0, 2], [1, 2]],
+      low: [[0, 5], [0, 6], [1, 6]],
+      hip: [[0, 5], [1, 6]],
+      head: [[1, 2], [1, 1], [2, 0], [3, 0]],
+    },
+    shoulder: [0, 4],
+    tip: 'none',
+    head: { row: 1, x0: 4, x1: 8 },
+    eyes: { row: 3, h: 2 },
+  },
+};
+
+/** The claw at the end of a generic arm whose last segment ran from `prev` to `end`. */
+function tipCells(tip: Tip, prev: Cell, end: Cell): Cell[] {
+  const d: Cell = [end[0] - prev[0], end[1] - prev[1]];
+  const [x, y] = end;
+  const diagonal = d[0] !== 0 && d[1] !== 0;
+  switch (tip) {
+    case 'none':
+      return [];
+    case 'nip': // a second pixel beside the end: a chunky claw
+      return [diagonal ? [x + d[0], y] : d[0] === 0 ? [x - 1, y] : [x, y - 1]];
+    case 'hook': // curls up (or outward when the arm is vertical)
+      return [diagonal ? [x, y + d[1]] : d[0] === 0 ? [x - 1, y + d[1]] : [x + d[0], y - 1]];
+    case 'pincer': // two prongs: a fork
+      return diagonal
+        ? [[x + d[0], y], [x, y + d[1]]]
+        : d[0] === 0
+          ? [[x - 1, y + d[1]], [x + 1, y + d[1]]]
+          : [[x + d[0], y - 1], [x + d[0], y + 1]];
+    case 'fist': // a 2×2 block, out and up from the end
+      return diagonal
+        ? [[x + d[0], y], [x, y + d[1]], [x + d[0], y + d[1]]]
+        : d[0] === 0
+          ? [[x - 1, y], [x, y + d[1]], [x - 1, y + d[1]]]
+          : [[x + d[0], y], [x, y - 1], [x + d[0], y - 1]];
+  }
+}
+
+function armCells(kit: Kit, arm: Arm): readonly Cell[] {
+  const own = kit.arms[arm];
+  if (own) return own;
+  if (arm === 'tuck') return [];
+  const [ax, ay] = kit.shoulder;
+  let path: Cell[];
+  switch (arm) {
+    case 'elbowUp':
+      path = [[ax, ay], [ax - 1, ay], [ax - 2, ay], [ax - 2, ay - 1], [ax - 2, ay - 2]];
+      break;
+    case 'elbowDown':
+      path = [[ax, ay], [ax - 1, ay], [ax - 2, ay], [ax - 2, ay + 1], [ax - 2, ay + 2]];
+      break;
+    case 'point':
+      path = [[ax, ay], [ax - 1, ay - 1], [ax - 2, ay - 2], [ax - 3, ay - 3]];
+      break;
+    case 'pointDown':
+      path = [[ax, ay + 1], [ax - 1, ay + 2], [ax - 2, ay + 3], [ax - 3, ay + 4]];
+      break;
+    case 'out1':
+    case 'out2':
+    case 'out3': {
+      const n = Number(arm[3]);
+      path = [];
+      for (let i = 0; i <= n; i++) path.push([ax - i, ay]);
+      break;
+    }
+    default:
+      path = [];
+  }
+  if (path.length < 2) return path;
+  return [...path, ...tipCells(kit.tip, path[path.length - 2]!, path[path.length - 1]!)];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Poses
+
+interface Pose {
+  l?: Arm;
+  r?: Arm;
+  squat?: boolean;
+  legs?: Legs;
+  /** Eyes: shifted sideways by n columns (a glance, or the crab half turned), 'back' (turned
+   *  away: no eyes) or 'shut' (a blink: the top eye row closes). */
+  eyes?: number | 'back' | 'shut';
+}
+
+const W = 13;
+const H = 8;
+const LIMIT = 3; // props may reach this far outside the sprite
+
+function shiftEyes(rows: string[][], by: number): void {
+  if (by === 0) return;
+  for (const row of rows) {
+    const at = row.flatMap((c, i) => (c === 'E' ? [i] : []));
+    if (!at.length) continue;
+    const was = row.slice();
+    for (const i of at) row[i] = 'X';
+    for (const i of at) if (was[i + by] === 'X' || was[i + by] === 'E') row[i + by] = 'E';
+  }
+}
+
+/** A pose for a kit: the sprite, plus the arm pixels that fall outside it (as a body prop). */
+function build(kit: Kit, pose: Pose): { sprite: Sprite; body: Prop | null } {
+  const sq = !!pose.squat;
+  const rows = (sq ? kit.squat : kit.stand).map((r) => [...r]);
+  if (pose.legs) rows[H - 1] = [...kit.legs[pose.legs]];
+  const eyes = pose.eyes ?? 0;
+  if (eyes === 'back') for (const row of rows) row.forEach((c, i) => c === 'E' && (row[i] = 'X'));
+  else if (eyes === 'shut') {
+    const top = kit.eyes.row + (sq ? 1 : 0);
+    if (kit.eyes.h > 1) rows[top]!.forEach((c, i) => c === 'E' && (rows[top]![i] = 'X'));
+  } else shiftEyes(rows, eyes);
+  const outside: Cell[] = [];
+  const plot = (x: number, y: number): void => {
+    if (x >= 0 && x < W && y >= 0 && y < H) {
+      if (rows[y]![x] === '.') rows[y]![x] = 'X';
+    } else if (x >= -LIMIT && x < W + LIMIT && y >= -LIMIT && y < H + LIMIT) outside.push([x, y]);
+  };
+  const dy = sq ? 1 : 0;
+  for (const [x, y] of armCells(kit, pose.l ?? 'out')) plot(x, y + dy);
+  for (const [x, y] of armCells(kit, pose.r ?? 'out')) plot(W - 1 - x, y + dy);
+  return { sprite: rows.map((r) => r.join('')), body: outside.length ? cellsProp(outside, 'B', { B: 'body' }) : null };
+}
+
+/** A prop from a list of cells, all one char. */
+function cellsProp(cells: readonly Cell[], ch: string, palette: Record<string, string>): Prop {
+  const x0 = Math.min(...cells.map((c) => c[0]));
+  const y0 = Math.min(...cells.map((c) => c[1]));
+  const x1 = Math.max(...cells.map((c) => c[0]));
+  const y1 = Math.max(...cells.map((c) => c[1]));
+  const grid = Array.from({ length: y1 - y0 + 1 }, () => Array<string>(x1 - x0 + 1).fill('.'));
+  for (const [x, y] of cells) grid[y - y0]![x - x0] = ch;
+  return { rows: grid.map((r) => r.join('')), palette, x: x0, y: y0 };
+}
+
+/** Scattered single pixels in world space (compensated for the frame's nudge). */
+function dots(list: ReadonlyArray<readonly [number, number, string]>, palette: Record<string, string>, dx: number, dy: number): Prop[] {
+  return list
+    .filter(([x, y]) => x >= -LIMIT && x < W + LIMIT && y >= -LIMIT && y < H + LIMIT)
+    .map(([x, y, c]) => ({ rows: [c], palette, x: x - dx, y: y - dy }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Things to wear and hold
+
+const INK = '#141418';
+const WHITE = '#FFFFFF';
+
+/** A cream fedora with a grey band (a black one would vanish on the key), sitting on the head (the brim covers its top row). */
+function fedora(kit: Kit, sq: boolean, tilt = 0): Prop {
+  const top = kit.head.row + (sq ? 1 : 0);
+  const mid = Math.round((kit.head.x0 + kit.head.x1) / 2);
+  const narrow = kit.head.x1 - kit.head.x0 <= 4;
+  const rows = narrow ? ['.HHH.', '.BBB.', 'HHHHH'] : ['..HHHHH..', '..BBBBB..', 'HHHHHHHHH'];
+  const w = rows[0]!.length;
+  return { rows, palette: { H: '#F2EEE4', B: '#55555E' }, x: mid - (w - 1) / 2 + tilt, y: top - rows.length + 1 };
+}
+
+/** Sunglasses over the eyes, with a glint; `drop` lifts them above the face (deal with it). */
+function shades(kit: Kit, sq: boolean, drop = 0, glint = true): Prop {
+  const row = kit.eyes.row + (sq ? 1 : 0) - drop;
+  const rows = kit.eyes.h > 1 ? ['GGGGGGG', 'GGG.GGG'] : ['GGGGGGG', '.G...G.'];
+  if (glint) rows[0] = 'GWGGGWG';
+  return { rows, palette: { G: INK, W: WHITE }, x: 3, y: row };
+}
+
+/** A striped party hat with a pom-pom. */
+function partyHat(kit: Kit, sq: boolean): Prop {
+  const top = kit.head.row + (sq ? 1 : 0);
+  const mid = Math.round((kit.head.x0 + kit.head.x1) / 2);
+  return { rows: ['.Y.', '.P.', 'PCP'], palette: { Y: '#FFD84D', P: '#FF5FA2', C: '#5FD4FF' }, x: mid - 1, y: top - 2 };
+}
+
+/** A little antenna with a light on top. */
+function antenna(kit: Kit, sq: boolean, light: string): Prop {
+  const top = kit.head.row + (sq ? 1 : 0);
+  const mid = Math.round((kit.head.x0 + kit.head.x1) / 2);
+  return { rows: ['L', 'S'], palette: { L: light, S: '#9AA0AA' }, x: mid, y: top - 2 };
+}
+
+/** A disco ball hanging top left, turning: its mirror tiles trade places and a glint walks
+ *  round it each frame. Kept within the prop margin whatever the frame's nudge. */
+function discoBall(frame: number, dx: number, dy: number): Prop {
+  const rows = ['.aba.', 'ababa', 'babab', 'ababa', '.bab.'].map((r) => [...(frame % 2 ? r.replace(/a/g, 'x').replace(/b/g, 'a').replace(/x/g, 'b') : r)]);
+  const glints: Cell[] = [[1, 1], [3, 1], [3, 3], [1, 3]];
+  const [gx, gy] = glints[frame % 4]!;
+  rows[gy]![gx] = 'w';
+  return { rows: rows.map((r) => r.join('')), palette: { a: '#E3E7EF', b: '#8A93A6', w: WHITE }, x: Math.max(-LIMIT, -3 - dx), y: Math.max(-LIMIT, -3 - dy) };
+}
+
+const FLECK = { p: '#FF6AD5', c: '#5FE6FF', y: '#FFE66A', w: WHITE };
+/** Light thrown by the disco ball: flecks that hop about each frame. */
+function flecks(frame: number, dx: number, dy: number): Prop[] {
+  const spots: Array<readonly [number, number, string]> = [
+    [14, -1, 'p'], [-2, 4, 'c'], [13, 6, 'y'], [2, -2, 'w'], [15, 2, 'c'], [-3, 8, 'y'],
+    [11, -2, 'y'], [-1, 9, 'p'], [15, 9, 'w'], [-3, 2, 'p'], [8, -3, 'c'], [14, 4, 'p'],
+  ];
+  const on = spots.filter((_, i) => (i + frame) % 3 === 0);
+  return dots(on, FLECK, dx, dy);
+}
+
+const CONFETTI = { r: '#FF5F6D', y: '#FFD84D', g: '#4CE08A', b: '#5FB8FF', p: '#C77DFF', w: WHITE };
+/** Confetti drifting down past the crab (world space), more of it after the jump. */
+function confetti(frame: number, count: number, dx: number, dy: number, burst = false): Prop[] {
+  const cols = [-3, -1, 1, 3, 5, 7, 9, 11, 13, 15, -2, 14];
+  const colours = 'rygbpw';
+  const fall = 12; // rows a piece falls through before it loops
+  const out: Array<readonly [number, number, string]> = [];
+  cols.forEach((x, i) => {
+    const y = ((frame + i * 5) % count) * (fall / count) - 3 + (i % 3);
+    // pieces over the crab's body would hide its face: only the edges and the top
+    if (x > 0 && x < 12 && y > -1) return;
+    const sway = (Math.floor(frame / 2) + i) % 2;
+    out.push([x + sway, Math.round(y), colours[i % colours.length]!]);
+  });
+  if (burst) {
+    out.push([-2, -2, 'y'], [14, -2, 'g'], [-3, 0, 'p'], [15, 0, 'r'], [0, -3, 'b'], [12, -3, 'w'], [6, -3, 'r']);
+  }
+  return dots(out, CONFETTI, dx, dy);
+}
+
+const WATER = { d: '#5FB8FF', l: '#C9ECFF' };
+/** Spray from the sprinkler claw at (x, y), fanning out to the left (mirrored when `right`):
+ *  near and far drops trade places every frame, so it pulses like a jet. */
+function spray(x: number, y: number, frame: number, right: boolean): Prop[] {
+  const fans: Array<Array<readonly [number, number, string]>> = [
+    [[-1, -1, 'l'], [-2, -2, 'd'], [-2, 0, 'd'], [-3, -3, 'l']],
+    [[-1, 0, 'l'], [-2, -1, 'd'], [-3, -2, 'l'], [-3, 1, 'd']],
+  ];
+  const arc = fans[frame % 2]!.map(([ox, oy, c]) => [x + ox, y + oy, c] as const);
+  const placed = right ? arc.map(([px, py, c]) => [W - 1 - px, py, c] as const) : arc;
+  return placed
+    .filter(([px, py]) => px >= -LIMIT && px < W + LIMIT && py >= -LIMIT && py < H + LIMIT)
+    .map(([px, py, c]) => ({ rows: [c], palette: WATER, x: px, y: py }));
+}
+
+/** Dust puffs left behind by a gliding foot. `side` -1 = to the left of the crab. */
+function dust(side: -1 | 1, age: number): Prop | null {
+  if (age > 2) return null;
+  const rows = [['.d.', 'ddd'], ['d.d', '.d.'], ['...', 'd.d']][age]!;
+  const x = side < 0 ? -1 - age : 11 + age;
+  return { rows, palette: { d: age === 0 ? '#9A9AA2' : '#6A6A72' }, x, y: 6 };
+}
+
+const SPARK = { s: '#FFF6D5' };
+const sparkle = (x: number, y: number): Prop => ({ rows: ['.s.', 'sss', '.s.'], palette: SPARK, x, y });
+
+// ---------------------------------------------------------------------------------------------
+// Dances
+
+type Beat = 'pop' | 'down' | 'up';
+interface Step {
+  pose: Pose;
+  dx: number;
+  dy: number;
+  beat: Beat;
+  /** Extra props for this frame, given the kit and the frame's index and nudge. */
+  fx?: (kit: Kit, frame: number) => Array<Prop | null>;
+}
+
+function render(name: string, steps: readonly Step[], wear?: (kit: Kit, sq: boolean, frame: number) => Array<Prop | null>): ExtraFrame[] | null {
+  const kit = KITS[name];
+  if (!kit) return null;
+  return steps.map((step, i) => {
+    const { sprite, body } = build(kit, step.pose);
+    const sq = !!step.pose.squat;
+    const props = [body, ...(wear ? wear(kit, sq, i) : []), ...(step.fx ? step.fx(kit, i) : [])].flatMap((p) => (p ? clip(p) : []));
+    return { sprite, dx: step.dx, dy: step.dy, beat: step.beat, ...(props.length ? { props } : {}) };
+  });
+}
+
+/** A prop without the pixels that fall more than LIMIT outside the sprite (null if none left). */
+function clip(p: Prop): Prop[] {
+  const inside = (i: number, j: number): boolean => p.x + i >= -LIMIT && p.x + i <= W - 1 + LIMIT && p.y + j >= -LIMIT && p.y + j <= H - 1 + LIMIT;
+  const rows = p.rows.map((r, j) => [...r].map((c, i) => (inside(i, j) ? c : '.')).join(''));
+  return rows.some((r) => /[^.]/.test(r)) ? [{ ...p, rows }] : [];
+}
+
+const beatOf = (i: number): Beat => (i % 2 ? 'up' : 'down');
+
+// The moonwalk: glide back across the key in half-pixel slides, feet trading heel and toe on
+// every frame and dust puffing up behind, then freeze up on tiptoe with a claw on the fedora
+// (hee-hee!) and glide back the other way.
+const MOONWALK: Step[] = (() => {
+  const steps: Step[] = [];
+  const glide = (dx: number, i: number, dir: -1 | 1): Step => ({
+    pose: { l: i % 2 ? 'hip' : 'low', r: i % 2 ? 'low' : 'hip', legs: i % 2 ? 'walkB' : 'walkA' },
+    dx,
+    dy: 0,
+    beat: beatOf(i),
+    // moving left leaves dust on the right, and the other way round
+    fx: () => [dust(dir < 0 ? 1 : -1, i % 3)],
+  });
+  const freeze = (dx: number, hand: 'l' | 'r', lift: number, pop: boolean): Step => ({
+    pose: { l: hand === 'l' ? 'head' : 'low', r: hand === 'r' ? 'head' : 'low', legs: 'tiptoe' },
+    dx,
+    dy: -lift,
+    beat: pop ? 'pop' : 'up',
+    fx: () => (pop ? [sparkle(hand === 'r' ? 13 : -3, -2)] : []),
+  });
+  [1, 0.5, 0, -0.5, -1, -1.5].forEach((dx, i) => steps.push(glide(dx, i, -1)));
+  steps.push(freeze(-1.5, 'r', 1, true), freeze(-1.5, 'r', 0.5, false));
+  [-1, -0.5, 0, 0.5, 1, 1.5].forEach((dx, i) => steps.push(glide(dx, i, 1)));
+  steps.push(freeze(1.5, 'l', 1, true), freeze(1.5, 'l', 0.5, false));
+  return steps;
+})();
+
+// The robot: stiff right-angled arms snapping to a new position on every beat and holding it
+// for the off-beat, eyes flicking side to side, an antenna light blinking. The last beat
+// powers down (squat, eyes half shut, light off) and reboots.
+const ROBOT: Step[] = (() => {
+  const poses: Array<[Pose, number]> = [
+    [{ l: 'elbowDown', r: 'elbowDown' }, 0],
+    [{ l: 'elbowUp', r: 'elbowDown', eyes: -1 }, 0],
+    [{ l: 'elbowDown', r: 'elbowUp', eyes: 1 }, 0],
+    [{ l: 'out3', r: 'out3' }, 0],
+    [{ l: 'elbowUp', r: 'elbowUp' }, 0],
+    [{ l: 'out3', r: 'elbowUp', eyes: -1 }, -0.5],
+    [{ l: 'elbowUp', r: 'out3', eyes: 1 }, 0.5],
+    [{ l: 'low', r: 'low', squat: true, legs: 'squat', eyes: 'shut' }, 0],
+  ];
+  const steps: Step[] = [];
+  poses.forEach(([pose, dx], b) => {
+    const off = b === 7;
+    steps.push({ pose, dx, dy: 0, beat: b === 0 || b === 4 ? 'pop' : 'down' });
+    // the hold: nothing moves but the light (the power-down beat reboots on its off-beat)
+    steps.push({ pose: off ? { l: 'elbowDown', r: 'elbowDown' } : pose, dx: off ? 0 : dx, dy: 0, beat: 'up' });
+  });
+  return steps;
+})();
+const robotLight = (frame: number): string => (frame === 14 ? '#2A2A30' : frame === 15 ? '#4CE08A' : frame % 2 ? '#FF4D5E' : '#FFB04D');
+
+// Disco: Saturday-night point, a claw jabbing up to the sky then down to the floor, hip
+// popping side to side; then a hands-on-hips strut, glancing left and right. Shades on, a
+// glitter ball turning overhead and its light flecking the walls.
+const DISCO: Step[] = (() => {
+  const up: Pose = { l: 'hip', r: 'point', legs: 'walkB' };
+  const down: Pose = { l: 'pointDown', r: 'hip', legs: 'walkA' };
+  const strut: Pose = { l: 'hip', r: 'hip' };
+  const s: Step[] = [];
+  for (let k = 0; k < 2; k++) {
+    s.push({ pose: up, dx: 0.5, dy: 0, beat: k === 0 ? 'pop' : 'down' }, { pose: up, dx: 0.5, dy: -0.5, beat: 'up' });
+    s.push({ pose: down, dx: -0.5, dy: 0, beat: 'down' }, { pose: down, dx: -0.5, dy: -0.5, beat: 'up' });
+  }
+  s.push(
+    { pose: { ...strut, legs: 'walkA', eyes: -1 }, dx: -1, dy: 0, beat: 'pop' },
+    { pose: { ...strut, eyes: -1 }, dx: -0.5, dy: -0.5, beat: 'up' },
+    { pose: { ...strut, legs: 'walkB', eyes: 1 }, dx: 1, dy: 0, beat: 'down' },
+    { pose: { ...strut, eyes: 1 }, dx: 0.5, dy: -0.5, beat: 'up' },
+    { pose: { ...strut, legs: 'walkA', eyes: -1 }, dx: -1, dy: 0, beat: 'down' },
+    { pose: { l: 'hip', r: 'up' }, dx: -0.5, dy: -0.5, beat: 'up' },
+    { pose: { l: 'up', r: 'point', squat: true, legs: 'squat' }, dx: 0.5, dy: 0, beat: 'down' },
+    { pose: up, dx: 0.5, dy: -0.5, beat: 'up' },
+  );
+  return s.map((step) => ({ ...step, fx: (_kit: Kit, i: number) => [discoBall(i, step.dx, step.dy), ...flecks(i, step.dx, step.dy)] }));
+})();
+
+// The sprinkler: one claw on the head, the other arm out, ratcheting round in ticks (the arm
+// foreshortens as it swings to the front) spraying water, then whipping back. Then the
+// other side.
+const SPRINKLER: Step[] = (() => {
+  const reach: Arm[] = ['out2', 'out2', 'out1', 'out1', 'out1', 'out1', 'out2', 'out3'];
+  const shift = [0, 0.5, 0.5, 1, 1, 1.5, 0.5, 0];
+  const s: Step[] = [];
+  for (const side of ['l', 'r'] as const) {
+    reach.forEach((arm, i) => {
+      const n = Number(arm[3]);
+      const dx = side === 'l' ? shift[i]! : -shift[i]!;
+      s.push({
+        pose: side === 'l' ? { l: arm, r: 'head', legs: i % 2 ? 'walkA' : 'stand' } : { l: 'head', r: arm, legs: i % 2 ? 'walkB' : 'stand' },
+        dx,
+        dy: i >= 6 ? -0.5 : 0,
+        beat: i === 0 ? 'pop' : beatOf(i),
+        fx: (kit: Kit, f: number) => (i >= 6 ? [] : spray(kit.shoulder[0] - n, kit.shoulder[1], f, side === 'r')),
+      });
+    });
+  }
+  return s;
+})();
+
+// Victory, for a finished task: crouch, jump with both claws up into a burst of confetti,
+// raise the roof, spin round (front, side, back, side) and land with one claw punched up.
+const VICTORY: Step[] = [
+  { pose: { l: 'low', r: 'low', squat: true, legs: 'squat' }, dx: 0, dy: 0, beat: 'down' },
+  { pose: { l: 'up', r: 'up', legs: 'tiptoe' }, dx: 0, dy: -1.5, beat: 'pop', fx: () => [sparkle(-3, -1), sparkle(13, -1)] },
+  { pose: { l: 'up', r: 'up', squat: true, legs: 'squat' }, dx: 0, dy: 0, beat: 'down' },
+  { pose: { l: 'up', r: 'up' }, dx: 0, dy: -0.5, beat: 'up' },
+  { pose: { l: 'elbowUp', r: 'elbowUp', legs: 'walkA' }, dx: -0.5, dy: 0, beat: 'down' },
+  { pose: { l: 'up', r: 'up' }, dx: 0, dy: -0.5, beat: 'up' },
+  { pose: { l: 'elbowUp', r: 'elbowUp', legs: 'walkB' }, dx: 0.5, dy: 0, beat: 'down' },
+  { pose: { l: 'up', r: 'up' }, dx: 0, dy: -0.5, beat: 'up' },
+  { pose: { l: 'up', r: 'up', legs: 'tiptoe' }, dx: 0, dy: -0.5, beat: 'pop' },
+  { pose: { l: 'tuck', r: 'up', legs: 'tiptoe', eyes: -2 }, dx: 0, dy: -1, beat: 'up' },
+  { pose: { l: 'up', r: 'up', legs: 'tiptoe', eyes: 'back' }, dx: 0, dy: -1, beat: 'down' },
+  { pose: { l: 'up', r: 'tuck', legs: 'tiptoe', eyes: 2 }, dx: 0, dy: -0.5, beat: 'up' },
+  { pose: { l: 'out', r: 'out', squat: true, legs: 'squat' }, dx: 0, dy: 0, beat: 'down' },
+  { pose: { l: 'hip', r: 'up' }, dx: 0, dy: -0.5, beat: 'up', fx: () => [sparkle(13, -2)] },
+  { pose: { l: 'hip', r: 'up' }, dx: 0, dy: 0, beat: 'down' },
+  { pose: { l: 'hip', r: 'up' }, dx: 0, dy: -0.5, beat: 'up' },
+];
+
+export const DANCES: Record<string, Dance> = {
+  moonwalk: {
+    label: 'Moonwalk',
+    bpm: 117,
+    framesPerBeat: 2,
+    frames: (m) => render(m, MOONWALK, (kit, sq) => [fedora(kit, sq)]),
+  },
+  robot: {
+    label: 'The Robot',
+    bpm: 100,
+    framesPerBeat: 2,
+    frames: (m) => render(m, ROBOT, (kit, sq, i) => [antenna(kit, sq, robotLight(i))]),
+  },
+  disco: {
+    label: 'Disco',
+    bpm: 104,
+    framesPerBeat: 2,
+    frames: (m) => render(m, DISCO, (kit, sq) => [shades(kit, sq)]),
+  },
+  sprinkler: {
+    label: 'Sprinkler',
+    bpm: 120,
+    framesPerBeat: 2,
+    frames: (m) => render(m, SPRINKLER),
+  },
+  victory: {
+    label: 'Victory',
+    bpm: 128,
+    framesPerBeat: 2,
+    frames: (m) =>
+      render(m, VICTORY, (kit, sq, i) => {
+        const step = VICTORY[i]!;
+        return [partyHat(kit, sq), ...confetti(i, VICTORY.length, step.dx, step.dy, i === 1 || i === 2)];
+      }),
+  },
+};

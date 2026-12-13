@@ -25,6 +25,11 @@ const httpUrl = z.string().url().regex(/^https?:\/\//, 'http(s) only');
 /** Fonts the key renderer can use (all ship with macOS). */
 export const FONTS = ['helvetica', 'avenir', 'avenir-condensed', 'sf-compact', 'menlo', 'georgia', 'charter', 'rockwell', 'clarendon', 'typewriter'] as const;
 
+/** Dances (the haidilao/classic built-ins plus the extra dances), idle animations, costumes. */
+export const DANCES = ['haidilao', 'classic', 'moonwalk', 'robot', 'disco', 'sprinkler', 'victory', 'random'] as const;
+export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze', 'wave', 'coffee'] as const;
+export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'bowtie', 'crown'] as const;
+
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
 
 const common = {
@@ -77,6 +82,7 @@ const agentSchema = z.object({
   cli: z.string(),
   color: hex,
   mascot: z.enum(['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round', 'codex', 'gemini', 'robot']).default('robot'),
+  costume: z.enum(COSTUME_NAMES).optional(),
   badge: z.string().max(2),
   cwd: z.string().default('~'),
 });
@@ -96,7 +102,13 @@ export const deckSchema = z
       /** App keys: classic (icon + label), big (larger icon), icon (icon only), logo (flat brand logo). */
       app_style: z.enum(['classic', 'big', 'icon', 'logo']).default('icon'),
       /** How the mascots dance (`agentdeck dance`): the Haidilao dance (科目三), or the original bounce. */
-      dance: z.enum(['haidilao', 'classic']).default('haidilao'),
+      dance: z.enum(DANCES).default('haidilao'),
+      /** The dance when a session finishes. */
+      done_dance: z.enum(DANCES).default('victory'),
+      /** What idle mascots do now and then (shuffle: a different one per agent and hour). */
+      idle: z.enum(IDLES).default('shuffle'),
+      /** What every mascot wears (an agent's own costume wins). */
+      costume: z.enum(COSTUME_NAMES).default('none'),
       /** Tempo of the Haidilao dance in beats per minute: every step lands on a beat. */
       dance_bpm: z.number().min(60).max(200).default(132),
     }),

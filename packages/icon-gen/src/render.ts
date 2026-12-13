@@ -2,7 +2,7 @@
 // right-hand strip (~/.agentdeck/strip/side-0N.bmp, 95×95 each, sliced from one 95×285
 // banner). Files are only rewritten when their bytes change, so watchers repaint only
 // what actually changed.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -21,6 +21,9 @@ import {
 import { rgbaToBmp } from './bmp';
 import { appIcon, override, resolveIcon, simpleIcon } from './assets';
 import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
+import { DANCES as EXTRA_DANCES, type ExtraFrame, type Prop } from './dances';
+import { IDLE } from './idle';
+import { COSTUMES } from './costumes';
 
 export const KEY_SIZE = 144;
 /** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
@@ -104,7 +107,7 @@ const text = (s: string, x: number, y: number, size: number, fill: string, opts:
   `<text x="${x}" y="${y}" font-family="${opts.font ?? SANS}" font-weight="${opts.weight ?? 'normal'}" font-size="${size}" fill="${fill}" text-anchor="middle">${esc(s)}</text>`;
 
 /** The agent's mascot inside a w×h box at (x, y): local art, a brand mark, or a pixel sprite. */
-function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: number, h: number, frame: number | null = null): string {
+function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: number, h: number, play: Play | null = null): string {
   const local = override(agent.mascot);
   if (local) return `<image href="${local}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
   const brand = ({ gemini: 'googlegemini' } as Record<string, string>)[agent.mascot];
@@ -114,8 +117,7 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
     return `<g transform="translate(${x + (w - s) / 2},${y + (h - s) / 2}) scale(${s / 24})"><path d="${icon.path}" fill="${agent.color}"/></g>`;
   }
   const set = SPRITES[agent.mascot] ?? SPRITES.robot!;
-  const dance = frame === null ? null : danceFrames(agent.mascot, danceNow);
-  const step = dance ? dance[frame! % dance.length]! : null;
+  const step = play ? play.motion.frames[play.frame % play.motion.frames.length]! : null;
   const sprite = step ? step.sprite : state === 'needs_approval' ? set.alert : set.rest;
   // Snap to whole output pixels: every sprite pixel becomes an exact block, at any size.
   // (Sized from the resting pose, so dance frames keep the same pixel size.)
@@ -125,9 +127,81 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
   const ox = box.x + Math.round((step?.dx ?? 0) * cell);
   const oy = box.y + Math.round((step?.dy ?? 0) * cell);
   const art = spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E');
-  const fx = step ? danceFx(step, frame! % dance!.length, dance!.length, box, ox, oy, agent.color) : { under: '', over: '' };
-  return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${fx.under}${art}${fx.over}</g>`;
+  let fx = { under: '', over: '' };
+  if (step && play!.motion.fx !== 'none') {
+    fx = danceFx(step as DanceFrame, play!.frame % play!.motion.frames.length, play!.motion.frames.length, box, ox, oy, agent.color);
+    if (play!.motion.fx === 'shadow') fx.over = '';
+  }
+  const props = (step?.props ?? []).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('');
+  const costume = costumeNow(agent);
+  const worn = costume ? COSTUMES[costume]!.props(agent.mascot, sprite).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('') : '';
+  return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${fx.under}${art}${props}${worn}${fx.over}</g>`;
 }
+
+/** A prop (hat, confetti, coffee…) in sprite pixels from the sprite's top-left. */
+function propSvg(p: Prop, ox: number, oy: number, cell: number, body: string): string {
+  let out = '';
+  p.rows.forEach((row, j) => {
+    [...row].forEach((ch, i) => {
+      const c = p.palette[ch];
+      if (ch === '.' || !c) return;
+      out += `<rect x="${ox + Math.round(p.x * cell) + i * cell}" y="${oy + Math.round(p.y * cell) + j * cell}" width="${cell}" height="${cell}" fill="${c === 'body' ? body : c}"/>`;
+    });
+  });
+  return out;
+}
+
+/** An animation a mascot can play: its frames, their rate, and which dance effects it gets. */
+export interface Motion {
+  frames: ExtraFrame[];
+  fps: number;
+  /** all: shadow, notes and sparkles (the Haidilao dance); shadow: shadow only; none. */
+  fx: 'all' | 'shadow' | 'none';
+}
+interface Play {
+  motion: Motion;
+  frame: number;
+}
+
+/** A small stable hash, to pick a dance or idle animation per agent. */
+const pick = (seed: string, n: number): number => [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % n;
+
+/** The dance an agent does: the one asked for, else the theme's; "random" picks one per dance. */
+export function danceMotion(deck: DeckConfig, mascotName: string, style: string, seed = ''): Motion {
+  let name = style;
+  if (name === 'random') {
+    const all = ['haidilao', ...Object.keys(EXTRA_DANCES)];
+    name = all[pick(seed, all.length)]!;
+  }
+  const extra = EXTRA_DANCES[name];
+  const frames = extra?.frames(mascotName);
+  if (extra && frames) return { frames, fps: (extra.bpm * extra.framesPerBeat) / 60, fx: 'shadow' };
+  const builtin: DanceStyle = name === 'classic' ? 'classic' : 'haidilao';
+  return { frames: danceFrames(mascotName, builtin), fps: danceFps(builtin, deck.theme.dance_bpm), fx: builtin === 'haidilao' ? 'all' : 'shadow' };
+}
+
+/** What an agent's mascot is doing right now: dancing, an idle animation, or nothing. */
+export function motionOf(deck: DeckConfig, state: DeckState, id: string, now = Date.now()): Motion | null {
+  const agent = shownAgent(deck, state, id);
+  if (isDancing(state, id, now)) return danceMotion(deck, agent.mascot, state.dancing!.style ?? deck.theme.dance, `${id}${state.dancing!.until}`);
+  if (!state.bindings[id] || agentState(state, id) !== 'idle') return null;
+  let name: string = deck.theme.idle;
+  if (name === 'none') return null;
+  if (name === 'shuffle') {
+    const all = Object.keys(IDLE);
+    name = all[pick(`${id}${Math.floor(now / 3_600_000)}`, all.length)]!;
+  }
+  const anim = IDLE[name];
+  const frames = anim?.frames(agent.mascot);
+  return anim && frames ? { frames, fps: anim.fps, fx: 'none' } : null;
+}
+
+/** The costume keySvg draws on the agent being drawn (set by agentKey). */
+let costumeFor: string | null = null;
+const costumeNow = (agent: AgentConfig): string | null => {
+  void agent;
+  return costumeFor && costumeFor !== 'none' && COSTUMES[costumeFor] ? costumeFor : null;
+};
 
 // While a mascot dances: a soft shadow on the floor, music notes floating up beside it and a
 // sparkle on each bar's downbeat. All in output pixels on a grid of half sprite pixels, inside
@@ -238,7 +312,9 @@ function agentKey(deck: DeckConfig, state: DeckState, id: string, title: 'static
   const word = bound ? AGENT_WORD[st] : '+ NEW';
   const color = bound ? (st === 'idle' ? LABEL : STATUS_COLOR[st]) : muted;
   const dim = bound ? '' : ' opacity="0.4"';
-  return `${head}<g${dim}>${mascot(agent, st, 26, 46, 92, 56, isDancing(state, id) ? frameNow : null)}</g>
+  const motion = playing ? motionOf(deck, state, id) : null;
+  costumeFor = deck.agents[id]!.costume ?? deck.theme.costume;
+  return `${head}<g${dim}>${mascot(agent, st, 26, 46, 92, 56, motion ? { motion, frame: frameNow } : null)}</g>
 ${text(word, 72, 129, 19, color, { weight: 'bold' })}${active}`;
 }
 
@@ -322,19 +398,18 @@ function appKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'open_app' }>,
   return `${art(8, -6, 128)}${text(label, 72, 134, 20, deck.theme.foreground, { weight: 'bold' })}${dot}`;
 }
 
-/** The dance frame being drawn by keySvg (agent keys only use it while their agent dances). */
+/** The animation frame keySvg draws (null: the still image, no animation). */
 let frameNow = 0;
-/** The dance keySvg draws: the deck theme's. */
-let danceNow: DanceStyle = 'haidilao';
+let playing = false;
 
 export const isDancing = (state: DeckState, id: string, now = Date.now()): boolean =>
   !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
 
-export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame = 0, title: 'static' | 'none' = 'static'): string {
+export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame: number | null = null, title: 'static' | 'none' = 'static'): string {
   useFonts(deck, state, slot);
   scale = size / KEY_SIZE;
-  frameNow = frame;
-  danceNow = deck.theme.dance;
+  playing = frame !== null;
+  frameNow = frame ?? 0;
   const { background: bg } = deck.theme;
   const whole = override(`key-${pad2(slot)}`);
   if (whole) return svgDoc(KEY_SIZE, KEY_SIZE, bg, `<image href="${whole}" width="144" height="144"/>`, size);
@@ -398,6 +473,7 @@ export function stripSvg(deck: DeckConfig, state: DeckState): string {
   const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
   const b = state.bindings[id];
+  costumeFor = deck.agents[id]!.costume ?? deck.theme.costume;
   const who = `${mascot(agent, st, 14, 8, 67, 56)}
 ${text(AGENT_WORD[st], 47.5, 84, 15, st === 'idle' ? LABEL : STATUS_COLOR[st], { weight: 'bold' })}`;
   const lines = wrapWords(agentTitle(deck, state, id), 10, 4);
@@ -496,12 +572,12 @@ function titleFits(deck: DeckConfig, title: string): boolean {
   return titleStrip(title, deck.theme.foreground, deck.theme.background).ink <= band;
 }
 
-function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): Uint8Array[] | null {
+function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string, baseAt?: (i: number) => Uint8Array): Uint8Array[] | null {
   useFonts(deck, state, slot);
   const title = agentTitle(deck, state, id);
   if (titleFits(deck, title)) return null;
   const s = NATIVE_SIZE / KEY_SIZE;
-  const base = rasterize(keySvg(deck, state, slot, NATIVE_SIZE, 0, 'none')).pixels;
+  const still = baseAt ? null : nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, null, 'none'));
   const fill = state.bindings[id] ? deck.theme.foreground : deck.theme.muted;
   const strip = titleStrip(title, fill, deck.theme.background);
   const loop = strip.ink + MARQUEE_GAP;
@@ -510,8 +586,8 @@ function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): 
   const y0 = Math.round(TITLE.top * s);
   const rows = Math.min(strip.height, NATIVE_SIZE - y0);
   const frames: Uint8Array[] = [];
-  for (let off = 0; off < loop; off += MARQUEE_STEP) {
-    const px = Uint8Array.from(base);
+  for (let off = 0, i = 0; off < loop; off += MARQUEE_STEP, i++) {
+    const px = Uint8Array.from(still ?? baseAt!(i));
     for (let y = 0; y < rows; y++) {
       for (let x = x0; x < x1; x++) {
         const sx = (x - x0 + off) % loop;
@@ -523,6 +599,61 @@ function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): 
     frames.push(px);
   }
   return frames;
+}
+
+// Rasterising is the slow part of a render (an idle loop is ~35 frames a key), so native
+// frames are cached by their SVG across runs, in native/cache.
+const pixelCache = new Map<string, Uint8Array>();
+function nativePixels(svg: string): Uint8Array {
+  const id = createHash('sha1').update(svg).digest('hex').slice(0, 20);
+  const hit = pixelCache.get(id);
+  if (hit) return hit;
+  const file = join(paths.native, 'cache', `${id}.rgba`);
+  let px: Uint8Array;
+  try {
+    px = new Uint8Array(readFileSync(file));
+    if (px.length !== NATIVE_SIZE * NATIVE_SIZE * 4) throw new Error('size');
+    utimesSync(file, new Date(), new Date());
+  } catch {
+    px = rasterize(svg).pixels;
+    mkdirSync(join(paths.native, 'cache'), { recursive: true });
+    writeFileSync(file, px);
+  }
+  pixelCache.set(id, px);
+  return px;
+}
+
+/** A native animation frame, named by its pixels; written once. */
+function animFrame(px: Uint8Array, live: Set<string>): string {
+  const file = join(paths.native, 'anim', `${createHash('sha1').update(px).digest('hex').slice(0, 20)}.bmp`);
+  if (!existsSync(file)) writeIfChanged(file, rgbaToBmp(px, NATIVE_SIZE, NATIVE_SIZE));
+  live.add(file);
+  return file;
+}
+
+/** Drop frames no animation uses (after a grace period: the plugin may still be showing
+ *  the previous set) and cache entries unused for a week. */
+function pruneAnim(live: Set<string>): void {
+  const now = Date.now();
+  const sweep = (dir: string, keep: (f: string) => boolean, age: number): void => {
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      const f = join(dir, n);
+      if (keep(f)) continue;
+      try {
+        if (now - statSync(f).mtimeMs > age) unlinkSync(f);
+      } catch {
+        /* gone already */
+      }
+    }
+  };
+  sweep(join(paths.native, 'anim'), (f) => live.has(f), 10 * 60_000);
+  sweep(join(paths.native, 'cache'), () => false, 7 * 86_400_000);
 }
 
 /** Render every key and the strip; returns how many files changed. */
@@ -538,6 +669,7 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
     return h.digest('hex').slice(0, 16);
   };
   const frameFile = (slot: number, f: number): string => join(paths.native, 'anim', `key-${pad2(slot)}-${f}.bmp`);
+  const live = new Set<string>();
   for (let slot = 1; slot <= 15; slot++) {
     // 144 px PNG for the Elgato app (fallback, and what the app's own UI shows) …
     if (writeIfChanged(join(paths.render, `key-${pad2(slot)}.png`), rasterize(keySvg(deck, state, slot)).png)) changed++;
@@ -555,24 +687,37 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
       const svg = keySvg(deck, state, slot, NATIVE_SIZE).replace(/<\/svg>$/, ring);
       const bmp = rgbaToBmp(rasterize(svg).pixels, NATIVE_SIZE, NATIVE_SIZE);
       writeIfChanged(frameFile(slot, 0), bmp);
+      live.add(frameFile(slot, 0));
       anim[pad2(slot)] = { frames: [frameFile(slot, 0)], fps: 1, until: state.flash.until, sig: sigOf([bmp]) };
       continue;
     }
     if (key.type !== 'agent') continue;
-    if (isDancing(state, key.agent)) {
-      const count = danceFrames(shownAgent(deck, state, key.agent).mascot, deck.theme.dance).length;
-      const bmps = Array.from({ length: count }, (_, f) => rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
-      const frames = bmps.map((b, f) => (writeIfChanged(frameFile(slot, f), b), frameFile(slot, f)));
-      anim[pad2(slot)] = { frames, fps: danceFps(deck.theme.dance, deck.theme.dance_bpm), until: state.dancing!.until, sig: sigOf(bmps) };
-      continue;
-    }
-    const scroll = marquee(deck, state, slot, key.agent);
-    if (scroll) {
-      const bmps = scroll.map((px) => rgbaToBmp(px, NATIVE_SIZE, NATIVE_SIZE));
-      const frames = bmps.map((b, f) => (writeIfChanged(frameFile(slot, f), b), frameFile(slot, f)));
-      anim[pad2(slot)] = { frames, fps: MARQUEE_FPS, until: null, sig: sigOf(bmps) };
+    const motion = motionOf(deck, state, key.agent);
+    const dancing = isDancing(state, key.agent);
+    let px: Uint8Array[] | null = null;
+    let fps = MARQUEE_FPS;
+    if (motion && dancing) {
+      // Dancing: the title stays still (cut with …) while the mascot moves.
+      px = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f)));
+      fps = motion.fps;
+    } else if (motion) {
+      // Idle animation: under a scrolling title the mascot keeps its own pace on the
+      // title's frame clock; otherwise it plays at its own rate.
+      const bases = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f, 'none')));
+      px = marquee(deck, state, slot, key.agent, (i) => bases[Math.floor((i * motion.fps) / MARQUEE_FPS) % bases.length]!);
+      if (!px) {
+        px = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f)));
+        fps = motion.fps;
+      }
+    } else px = marquee(deck, state, slot, key.agent);
+    if (px) {
+      // Frames are stored by content, so a repeated frame (most of an idle loop is the
+      // resting pose) is one file, and an unchanged animation rewrites nothing.
+      const frames = px.map((p) => animFrame(p, live));
+      anim[pad2(slot)] = { frames, fps, until: dancing ? state.dancing!.until : null, sig: createHash('sha1').update(frames.join()).digest('hex').slice(0, 16) };
     }
   }
+  pruneAnim(live);
   writeIfChanged(join(paths.native, 'anim.json'), Buffer.from(JSON.stringify({ v: 2, slots: anim })));
   if (nativeChanged) writeAtomic(join(paths.native, 'rev'), `${Date.now()}\n`);
   const strip = rasterize(stripSvg(deck, state));
