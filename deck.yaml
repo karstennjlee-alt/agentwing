@@ -10,11 +10,14 @@ theme:
   foreground: "#EDEDED"
   muted: "#6B6B73"
 
-# Where agent sessions open: terminal | iterm | ghostty
+# Where new agent sessions open: terminal | iterm | ghostty
 terminal: terminal
+# How an agent key starts a new session: terminal (a plain tab) | tmux
+launch: terminal
 
-# Up to three agents. Each runs in its own tmux session named after its id, so the
-# deck can send keys to it without touching window focus.
+# Three agent keys. Running CLIs (claude, codex, gemini, aider, …) in any terminal show up
+# here on their own, oldest first; pressing an empty agent key starts its `cli` in `cwd`.
+# tmux is optional: a tmux session named after a key (e.g. agent1) always lands on it.
 agents:
   agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
   agent2: { label: "Agent 2", cli: claude, color: "#E59866", mascot: crab-alt, badge: "2", cwd: "~" }

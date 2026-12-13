@@ -3,8 +3,8 @@
 // banner). Files are only rewritten when their bytes change, so watchers repaint only
 // what actually changed.
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Resvg } from '@resvg/resvg-js';
+import { basename, join } from 'node:path';
+import { createRequire } from 'node:module';
 import {
   agentState,
   keyAt,
@@ -61,8 +61,12 @@ function svgDoc(w: number, h: number, bg: string, body: string, out = w): string
 <rect width="${w}" height="${h}" fill="${bg}"/>${body}</svg>`;
 }
 
+// Loaded on first render only: `agentdeck sync` runs every few seconds and rarely draws.
+let ResvgCtor: typeof import('@resvg/resvg-js').Resvg | null = null;
+
 function rasterize(svg: string): { png: Buffer; pixels: Uint8Array; width: number; height: number } {
-  const img = new Resvg(svg, { font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: SANS } }).render();
+  ResvgCtor ??= (createRequire(import.meta.url)('@resvg/resvg-js') as typeof import('@resvg/resvg-js')).Resvg;
+  const img = new ResvgCtor(svg, { font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: SANS } }).render();
   return { png: img.asPng(), pixels: img.pixels, width: img.width, height: img.height };
 }
 
@@ -89,8 +93,21 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
   return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E')}</g>`;
 }
 
-function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
+const MASCOT_FOR_CLI: Record<string, string> = { codex: 'codex', gemini: 'gemini', aider: 'robot', opencode: 'robot', goose: 'robot' };
+
+/** The agent as shown: its key's config, adjusted to the session actually bound to it. */
+function shownAgent(deck: DeckConfig, state: DeckState, id: string): AgentConfig {
   const agent = deck.agents[id]!;
+  const b = state.bindings[id];
+  if (!b) return agent;
+  const mascot = b.cli === 'claude' ? (agent.mascot.startsWith('crab') ? agent.mascot : 'crab') : (MASCOT_FOR_CLI[b.cli] ?? 'robot');
+  const folder = b.cwd ? basename(b.cwd) || '/' : agent.label;
+  const label = folder.length > 9 ? `${folder.slice(0, 8)}…` : folder;
+  return { ...agent, cli: b.cli, mascot: mascot as AgentConfig['mascot'], label };
+}
+
+function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
+  const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
   const { foreground: fg, muted } = deck.theme;
   const dim = st === 'offline' ? ' opacity="0.35"' : '';
@@ -201,7 +218,7 @@ export function stripSvg(deck: DeckConfig, state: DeckState): string {
   if (!id) {
     return svgDoc(STRIP_W, STRIP_H, bg, `${text('AGENT', 47.5, 140, 18, muted, { weight: 'bold' })}${text('DECK', 47.5, 162, 18, muted, { weight: 'bold' })}`);
   }
-  const agent = deck.agents[id]!;
+  const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
   return svgDoc(
     STRIP_W,

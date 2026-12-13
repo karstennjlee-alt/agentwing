@@ -63,6 +63,8 @@ export const deckSchema = z
     version: z.literal(1),
     theme: z.object({ background: hex, foreground: hex, muted: hex }),
     terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
+    /** How an agent key starts a new session: a plain terminal tab, or inside tmux. */
+    launch: z.enum(['terminal', 'tmux']).default('terminal'),
     agents: z.record(agentId, agentSchema),
     clis: z.record(z.string(), cliSchema),
     keys: z.record(z.string().regex(/^([1-9]|1[0-5])$/, 'slots are 1–15'), keySchema),

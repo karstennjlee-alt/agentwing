@@ -1,8 +1,10 @@
-// Agent lifecycle hooks → agent state. The agent is identified by the tmux session the
-// hook runs in, so hooks need no per-agent configuration.
+// Agent lifecycle hooks → agent state. The hook finds its agent by walking up to the CLI
+// process that ran it and looking up which agent key shows that process — no tmux and no
+// per-agent configuration needed.
 import type { DeckConfig } from './config';
+import { agentAncestor } from './sessions';
 import { readState, setAgentState, type AgentState } from './state';
-import { currentSession } from './tmux';
+import { sync } from './sync';
 
 export interface HookPayload {
   hook_event_name?: string;
@@ -34,8 +36,18 @@ export function stateForEvent(event: string, payload: HookPayload, current: Agen
   }
 }
 
-/** Returns the agent whose state changed, or null (not an AgentDeck session / no change). */
-export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = currentSession()): string | null {
+/** The agent key showing the CLI process that ran this hook, if any. */
+export function hookAgent(deck: DeckConfig, cliPid = agentAncestor()): string | null {
+  if (!cliPid) return null;
+  const find = (): string | null => Object.entries(readState().bindings).find(([, b]) => b.pid === cliPid)?.[0] ?? null;
+  const hit = find();
+  if (hit) return hit;
+  sync(deck); // a session we have not bound yet (just started)
+  return find();
+}
+
+/** Returns the agent whose state changed, or null (not shown on the deck / no change). */
+export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = hookAgent(deck)): string | null {
   if (!agent || !deck.agents[agent]) return null;
   const next = stateForEvent(event, payload, readState().agents[agent]?.state ?? 'offline');
   return next && setAgentState(agent, next) ? agent : null;

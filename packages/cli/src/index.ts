@@ -6,6 +6,8 @@
 //   agentdeck state <agent> <st>   set an agent's state (offline|idle|thinking|needs_approval|done)
 //   agentdeck hook [event]         agent lifecycle hook; reads the hook JSON on stdin
 //   agentdeck hooks-config         print the Claude Code hooks block for ~/.claude/settings.json
+//   agentdeck sync                 bind running agent CLIs to agent keys; re-render on change
+//   agentdeck sessions             list the agent CLIs found running (read-only)
 //   agentdeck status | doctor
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -13,8 +15,9 @@ import { fileURLToPath } from 'node:url';
 import {
   AGENT_STATES,
   PressError,
+  discover,
   handleHook,
-  hasSession,
+  sync,
   loadDeck,
   paths,
   press,
@@ -81,8 +84,9 @@ function doctor(): void {
   check(existsSync(join(paths.bin, 'agentdeck')), 'bin shim (run `agentdeck init`)');
   const plugin = join(process.env.HOME ?? '', 'Library/Application Support/com.elgato.StreamDeck/Plugins/com.agentdeck.sdPlugin');
   check(existsSync(plugin), 'Stream Deck plugin linked');
+  for (const x of discover()) console.log(`  ${x.cli} pid ${x.pid} on ${x.tty} in ${x.host} — ${x.cwd ?? '?'}`);
   const state = readState();
-  for (const id of Object.keys(state.agents)) check(hasSession(id), `tmux session ${id}`);
+  for (const [id, b] of Object.entries(state.bindings)) console.log(`  ${id} → ${b.cli} pid ${b.pid} (${b.host})`);
 }
 
 function main(argv: string[]): number {
@@ -103,6 +107,14 @@ function main(argv: string[]): number {
         console.log(result);
         return 0;
       }
+      case 'sync': {
+        const deck = loadDeck();
+        if (sync(deck)) console.log(`rendered ${renderAll(deck, readState())} file(s)`);
+        return 0;
+      }
+      case 'sessions':
+        for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
+        return 0;
       case 'select':
         console.log(selectAgent(loadDeck(), args[0] ?? ''));
         render();
@@ -134,7 +146,7 @@ function main(argv: string[]): number {
         doctor();
         return 0;
       default:
-        console.log('usage: agentdeck <init|render|press|select|state|hook|hooks-config|status|doctor>');
+        console.log('usage: agentdeck <init|render|sync|sessions|press|select|state|hook|hooks-config|status|doctor>');
         return cmd ? 1 : 0;
     }
   } catch (e) {

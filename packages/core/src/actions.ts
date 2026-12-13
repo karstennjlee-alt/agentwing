@@ -1,12 +1,15 @@
 // What a key press does. Every branch is one of the allowlisted key types in deck.yaml;
 // nothing here hands config text to a shell.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { keyAt, type DeckConfig } from './config';
 import { expandHome, paths } from './paths';
+import { focus, RouteError, sendKeys, sendText } from './route';
+import type { Session } from './sessions';
 import { agentState, readState, setAgentState, updateState } from './state';
-import { focusOrOpen } from './terminal';
-import { attachCommand, hasSession, sendKeys, sendText } from './tmux';
+import { bindingToSession, sync } from './sync';
+import { openNew } from './terminal';
+import { attachCommand, sq } from './tmux';
 
 export class PressError extends Error {}
 
@@ -18,60 +21,83 @@ function log(line: string): void {
   }
 }
 
-/** The active agent, which must have a live session to receive keys. */
-function activeAgent(deck: DeckConfig): string {
-  const { active } = readState();
-  if (!active || !deck.agents[active]) throw new PressError('no active agent — press an agent key first');
-  if (!hasSession(active)) throw new PressError(`${active} has no tmux session — press its key to start it`);
-  return active;
+/** Is `command` on the user's login-shell PATH? (The deck app's own PATH is minimal.) */
+function installed(command: string): boolean {
+  return spawnSync('/bin/zsh', ['-lc', `command -v ${sq(command)}`], { stdio: 'ignore' }).status === 0;
+}
+
+function activeSession(deck: DeckConfig): { id: string; session: Session } {
+  sync(deck);
+  const s = readState();
+  const id = s.active;
+  const b = id ? s.bindings[id] : undefined;
+  if (!id || !b) throw new PressError('no active agent — press an agent key first');
+  return { id, session: bindingToSession(b) };
 }
 
 export function selectAgent(deck: DeckConfig, id: string): string {
   const agent = deck.agents[id];
   if (!agent) throw new PressError(`unknown agent ${id}`);
-  const cli = deck.clis[agent.cli]!;
-  const existed = hasSession(id);
-  const how = focusOrOpen(deck.terminal, id, attachCommand(id, expandHome(agent.cwd), cli.command), existed);
+  sync(deck);
+  const bound = readState().bindings[id];
+  if (bound) {
+    updateState((s) => {
+      s.active = id;
+    });
+    focus(bindingToSession(bound));
+    return `${id}: focused ${bound.cli} (pid ${bound.pid})`;
+  }
+  const { command } = deck.clis[agent.cli]!;
+  if (!installed(command)) throw new PressError(`${command} isn't installed`);
+  const cwd = expandHome(agent.cwd);
+  const line = deck.launch === 'tmux' ? attachCommand(id, cwd, command) : `cd ${sq(cwd)} && ${command}`;
+  openNew(deck.terminal, id, line);
   updateState((s) => {
     s.active = id;
-    if (!s.agents[id] || s.agents[id].state === 'offline') s.agents[id] = { state: 'idle', at: new Date().toISOString() };
+    s.pending = { agent: id, at: Date.now() };
   });
-  return how;
+  return `${id}: launched ${command}`;
 }
 
 export function press(deck: DeckConfig, slot: number): string {
   const key = keyAt(deck, slot);
   log(`press ${slot} ${key.type}`);
-  switch (key.type) {
-    case 'empty':
-      return 'empty';
-    case 'agent':
-      return `${key.agent}: ${selectAgent(deck, key.agent)}`;
-    case 'preset': {
-      const id = activeAgent(deck);
-      const cli = deck.clis[deck.agents[id]!.cli]!;
-      const waiting = agentState(readState(), id) === 'needs_approval';
-      if (key.preset !== 'interrupt' && !waiting) throw new PressError(`${id} is not waiting for approval`);
-      sendKeys(id, cli[key.preset]);
-      setAgentState(id, key.preset === 'approve' ? 'thinking' : 'idle');
-      return `${id}: ${key.preset}`;
+  try {
+    switch (key.type) {
+      case 'empty':
+        return 'empty';
+      case 'agent':
+        return selectAgent(deck, key.agent);
+      case 'preset': {
+        const { id, session } = activeSession(deck);
+        const cli = deck.clis[session.cli] ?? deck.clis[deck.agents[id]!.cli]!;
+        const waiting = agentState(readState(), id) === 'needs_approval';
+        if (key.preset !== 'interrupt' && !waiting) throw new PressError(`${id} is not waiting for approval`);
+        sendKeys(session, cli[key.preset]);
+        setAgentState(id, key.preset === 'approve' ? 'thinking' : 'idle');
+        return `${id}: ${key.preset}`;
+      }
+      case 'send': {
+        const { id, session } = activeSession(deck);
+        // Typing into an open permission menu could pick an option: approve/reject first.
+        if (agentState(readState(), id) === 'needs_approval') throw new PressError(`${id} is waiting for approval`);
+        if (key.text) sendText(session, key.text);
+        else sendKeys(session, key.keys!);
+        return `${id}: sent`;
+      }
+      case 'open_app':
+        execFileSync('/usr/bin/open', ['-a', key.app]);
+        return `opened ${key.app}`;
+      case 'open_url':
+        execFileSync('/usr/bin/open', [key.url]);
+        return `opened ${key.url}`;
+      case 'shortcut':
+        execFileSync('/usr/bin/shortcuts', ['run', key.shortcut], { timeout: 60_000 });
+        return `ran ${key.shortcut}`;
     }
-    case 'send': {
-      const id = activeAgent(deck);
-      // Typing into an open permission menu could pick an option: approve/reject first.
-      if (agentState(readState(), id) === 'needs_approval') throw new PressError(`${id} is waiting for approval`);
-      if (key.text) sendText(id, key.text);
-      else sendKeys(id, key.keys!);
-      return `${id}: sent`;
-    }
-    case 'open_app':
-      execFileSync('/usr/bin/open', ['-a', key.app]);
-      return `opened ${key.app}`;
-    case 'open_url':
-      execFileSync('/usr/bin/open', [key.url]);
-      return `opened ${key.url}`;
-    case 'shortcut':
-      execFileSync('/usr/bin/shortcuts', ['run', key.shortcut], { timeout: 60_000 });
-      return `ran ${key.shortcut}`;
+  } catch (e) {
+    const msg = e instanceof RouteError || e instanceof PressError ? e.message : (e as Error).message.split('\n')[0]!;
+    log(`press ${slot} failed: ${msg}`);
+    throw e instanceof PressError ? e : new PressError(msg);
   }
 }

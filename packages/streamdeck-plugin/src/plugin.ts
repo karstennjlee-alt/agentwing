@@ -120,4 +120,17 @@ watch(RENDER_DIR, (_event, name) => {
   }, 30);
 });
 
+// Agent CLIs started or closed in any terminal show up on (or leave) the agent keys:
+// `agentdeck sync` rebinds them and re-renders only when something changed.
+const SYNC_MS = 3000;
+let syncing = false;
+setInterval(() => {
+  if (syncing || !existsSync(CLI)) return;
+  syncing = true;
+  execFile(CLI, ['sync'], { timeout: 10_000 }, (err) => {
+    syncing = false;
+    if (err) streamDeck.logger.warn(`sync: ${err.message}`);
+  });
+}, SYNC_MS);
+
 void streamDeck.connect();

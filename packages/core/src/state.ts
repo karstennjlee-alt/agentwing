@@ -8,17 +8,32 @@ import { paths } from './paths';
 export const AGENT_STATES = ['offline', 'idle', 'thinking', 'needs_approval', 'done'] as const;
 export type AgentState = (typeof AGENT_STATES)[number];
 
+/** A live CLI session shown on an agent key (see sync.ts). */
+export interface Binding {
+  pid: number;
+  cli: string;
+  tty: string;
+  host: string;
+  cwd: string | null;
+  pane?: string;
+  tmuxSession?: string;
+}
+
 export interface DeckState {
   active: string | null;
   agents: Record<string, { state: AgentState; at: string }>;
+  /** Agent key → the session it shows. Rebuilt from running processes by sync(). */
+  bindings: Record<string, Binding>;
+  /** An agent key just launched a session: the next new one binds to it. */
+  pending?: { agent: string; at: number } | null;
 }
 
-const EMPTY: DeckState = { active: null, agents: {} };
+const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
 
 export function readState(file = paths.state): DeckState {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<DeckState>;
-    return { active: raw.active ?? null, agents: raw.agents ?? {} };
+    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null };
   } catch {
     return structuredClone(EMPTY);
   }
