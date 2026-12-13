@@ -21,7 +21,9 @@ launch: terminal
 agents:
   agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
   agent2: { label: "Agent 2", cli: claude, color: "#E59866", mascot: crab-alt, badge: "2", cwd: "~" }
-  agent3: { label: "Codex", cli: codex, color: "#10A37F", mascot: codex, badge: "X", cwd: "~" }
+  agent3: { label: "Agent 3", cli: claude, color: "#C96442", mascot: crab, badge: "3", cwd: "~" }
+  agent4: { label: "Agent 4", cli: claude, color: "#EBA77E", mascot: crab-alt, badge: "4", cwd: "~" }
+  agent5: { label: "Agent 5", cli: claude, color: "#B85C3C", mascot: crab, badge: "5", cwd: "~" }
 
 # Per-CLI keystrokes (tmux key names). Approve/reject only fire while the agent is
 # waiting for approval, so a stray press can never submit half-typed text.
@@ -57,19 +59,22 @@ clis:
 # Optional on any key: label, icon ("app:<App Name>", "si:<simple-icons slug>",
 # "file:<path>"), style: color | monochrome.
 keys:
+  # Top row: Claude sessions.
   1: { type: agent, agent: agent1 }
   2: { type: agent, agent: agent2 }
   3: { type: agent, agent: agent3 }
-  4: { type: preset, preset: approve, label: Approve }
-  5: { type: preset, preset: interrupt, label: Esc }
-  6: { type: open_app, app: Google Chrome, label: Chrome, url: "https://www.google.com/chrome/" }
-  7: { type: open_app, app: Visual Studio Code, label: VS Code }
-  8: { type: open_app, app: Xcode }
-  9: { type: open_app, app: Terminal }
-  10: { type: send, text: /compact, label: compact }
-  11: { type: send, keys: [C-c], label: Ctrl+C }
-  12: { type: send, text: /model, label: model }
-  13: { type: open_app, app: Spotify, url: "https://open.spotify.com" }
-  14: { type: open_url, url: "https://github.com", label: GitHub, icon: "si:github" }
+  4: { type: agent, agent: agent4 }
+  5: { type: agent, agent: agent5 }
+  # Middle row: commands to the selected session.
+  6: { type: preset, preset: approve, label: Approve }
+  7: { type: preset, preset: interrupt, label: Esc }
+  8: { type: send, text: /compact, label: compact }
+  9: { type: send, text: /model, label: model }
   # /clear can't be undone: press twice to send it (confirm: true).
-  15: { type: send, text: /clear, confirm: true, label: clear }
+  10: { type: send, text: /clear, confirm: true, label: clear }
+  # Bottom row: apps.
+  11: { type: open_app, app: Google Chrome, label: Chrome, url: "https://www.google.com/chrome/" }
+  12: { type: open_app, app: Visual Studio Code, label: VS Code }
+  13: { type: open_app, app: Xcode }
+  14: { type: open_app, app: Terminal }
+  15: { type: open_app, app: Spotify, url: "https://open.spotify.com" }

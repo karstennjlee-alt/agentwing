@@ -51,8 +51,10 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
   if (s.dancing && now >= s.dancing.until) s.dancing = null;
   for (const x of sessions) {
     if (bound.has(x.pid)) continue;
-    const want = s.pending && !s.bindings[s.pending.agent] ? s.pending.agent : ids.find((id) => !s.bindings[id]);
-    if (!want) break;
+    // Only onto a key for that CLI (a Claude-only deck never shows a Codex session).
+    const fits = (id: string): boolean => !s.bindings[id] && deck.agents[id]!.cli === x.cli;
+    const want = s.pending && fits(s.pending.agent) ? s.pending.agent : ids.find(fits);
+    if (!want) continue;
     if (s.pending?.agent === want) s.pending = null;
     bind(want, x);
   }

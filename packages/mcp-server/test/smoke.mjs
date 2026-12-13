@@ -69,9 +69,9 @@ try {
     assert.equal(s.slots.length, 15);
     assert.deepEqual(s.slots[0].key, { type: 'agent', agent: 'agent1' });
     assert.deepEqual(s.slots[12].key, { type: 'empty' });
-    assert.deepEqual(Object.keys(s.agents), ['agent1', 'agent2', 'agent3']);
+    assert.deepEqual(Object.keys(s.agents), ['agent1', 'agent2', 'agent3', 'agent4', 'agent5']);
     assert.equal(s.state.active, null);
-    assert.match(textOf(r), /15 \[r3c5\] send/);
+    assert.match(textOf(r), /15 \[r3c5\] open_app/);
   });
 
   await step('set_button edits one line, keeps comments and formatting, re-renders', async () => {
@@ -84,7 +84,8 @@ try {
     const b = after.split('\n');
     assert.equal(a.length, b.length);
     const changed = a.map((l, i) => [l, b[i]]).filter(([x, y]) => x !== y);
-    assert.deepEqual(changed, [['  15: { type: send, text: /clear, confirm: true, label: clear }', '  15: { type: open_app, app: Safari, label: Safari }']]);
+    const old15 = a.find((l) => l.startsWith('  15:'));
+    assert.deepEqual(changed, [[old15, '  15: { type: open_app, app: Safari, label: Safari }']]);
     assert.deepEqual(commentLines(after), commentLines(before));
     assert.ok(existsSync(join(home, 'render', 'key-15.png')), 'renderAll wrote key images');
     assert.ok(existsSync(join(home, 'native', 'key-15.bmp')));
