@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.streamDeckPlugin
+packages/streamdeck-plugin/com.agentdeck.sdPlugin/bin/
+# Real brand art (Claude, OpenAI, Gemini, app logos): local only, never committed.
+brands/
+.DS_Store
+packages/streamdeck-plugin/com.agentdeck.sdPlugin/logs/

@@ -1,0 +1,21 @@
+{
+  "name": "@agentdeck/streamdeck-plugin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/plugin.ts --bundle --platform=node --target=node20 --format=esm --outfile=com.agentdeck.sdPlugin/bin/plugin.js --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "link": "streamdeck link com.agentdeck.sdPlugin",
+    "restart": "streamdeck restart com.agentdeck",
+    "pack": "streamdeck pack com.agentdeck.sdPlugin --output ../../dist --force"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.8"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.7",
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

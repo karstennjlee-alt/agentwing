@@ -1,0 +1,17 @@
+{
+  "name": "agentdeck",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Turn an AJAZZ AKP153E (via DeckBridge + Elgato Stream Deck) into a live control deck for AI coding agents.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.5.1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}
