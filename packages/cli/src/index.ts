@@ -19,6 +19,7 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  hold,
   updateState,
   FONTS,
   addAgent,
@@ -106,10 +107,11 @@ function main(argv: string[]): number {
       case 'render':
         console.log(`rendered ${render()} file(s)`);
         return 0;
-      case 'press': {
+      case 'press':
+      case 'hold': {
         const slot = Number(args[0]);
-        if (!Number.isInteger(slot) || slot < 1 || slot > 15) throw new PressError('usage: agentdeck press <1-15>');
-        const result = press(loadDeck(), slot);
+        if (!Number.isInteger(slot) || slot < 1 || slot > 15) throw new PressError(`usage: agentdeck ${cmd} <1-15>`);
+        const result = (cmd === 'hold' ? hold : press)(loadDeck(), slot);
         render();
         console.log(result);
         return 0;
@@ -146,6 +148,23 @@ function main(argv: string[]): number {
           render();
           console.log(`slot ${slot} set`);
         }
+        return 0;
+      }
+      case 'app-style': {
+        // agentdeck app-style <classic|big|icon|logo>, or test / done for the bottom-row comparison
+        const v = args[0];
+        if (v === 'test' || v === 'done') {
+          updateState((st) => {
+            st.appTest = v === 'test';
+          });
+          render();
+          console.log(v === 'test' ? 'bottom row (Spotify): classic · big · icon · logo · big + running dot' : 'app style test off');
+          return 0;
+        }
+        if (!v || !['classic', 'big', 'icon', 'logo'].includes(v)) throw new PressError('usage: agentdeck app-style <classic|big|icon|logo|test|done>');
+        setThemeValue('app_style', v);
+        render();
+        console.log(`app style ${v}`);
         return 0;
       }
       case 'font': {

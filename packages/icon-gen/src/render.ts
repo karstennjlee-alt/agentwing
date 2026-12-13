@@ -20,7 +20,7 @@ import {
 } from '@agentdeck/core';
 import { rgbaToBmp } from './bmp';
 import { appIcon, override, resolveIcon, simpleIcon } from './assets';
-import { danceFrames, SPRITES, spriteSize, spriteSvg } from './sprites';
+import { DANCE_STYLE_FPS, danceFrames, type DanceStyle, SPRITES, spriteSize, spriteSvg } from './sprites';
 
 export const KEY_SIZE = 144;
 /** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
@@ -114,7 +114,8 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
     return `<g transform="translate(${x + (w - s) / 2},${y + (h - s) / 2}) scale(${s / 24})"><path d="${icon.path}" fill="${agent.color}"/></g>`;
   }
   const set = SPRITES[agent.mascot] ?? SPRITES.robot!;
-  const step = frame === null ? null : danceFrames(agent.mascot)[frame % 4]!;
+  const dance = frame === null ? null : danceFrames(agent.mascot, danceNow);
+  const step = dance ? dance[frame! % dance.length]! : null;
   const sprite = step ? step.sprite : state === 'needs_approval' ? set.alert : set.rest;
   // Snap to whole output pixels: every sprite pixel becomes an exact block, at any size.
   // (Sized from the resting pose, so dance frames keep the same pixel size.)
@@ -231,9 +232,31 @@ function iconKey(deck: DeckConfig, key: KeyConfig, image: string | null, vector:
   return `${art}${caption(label)}`;
 }
 
+type AppStyle = 'classic' | 'big' | 'icon' | 'logo';
+
+/** An open_app key in one of the theme's styles; a green dot when the app is running. */
+function appKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'open_app' }>, style: AppStyle, running: boolean): string {
+  const label = key.label ?? key.app;
+  const icon = key.icon ? resolveIcon(key.icon) : null;
+  const image = icon && 'image' in icon ? icon.image : icon ? null : appIcon(key.app);
+  const vector = icon && 'path' in icon ? icon : null;
+  if (style === 'classic' || (!image && !vector)) return iconKey(deck, key, image, vector, label);
+  const dot = running ? `<circle cx="126" cy="18" r="10" fill="#30D158" stroke="${deck.theme.background}" stroke-width="3"/>` : '';
+  if (style === 'logo') {
+    const logo = resolveIcon(`si:${key.app.toLowerCase().replace(/[^a-z0-9]/g, '')}`);
+    if (logo && 'path' in logo)
+      return `<g transform="translate(30,12) scale(3.5)"><path d="${logo.path}" fill="${logo.hex}"/></g>${caption(label, deck.theme.foreground)}${dot}`;
+  }
+  const art = (x: number, y: number, w: number): string =>
+    image ? `<image href="${image}" x="${x}" y="${y}" width="${w}" height="${w}"/>` : `<g transform="translate(${x + w * 0.15},${y + w * 0.15}) scale(${(w * 0.7) / 24})"><path d="${vector!.path}" fill="${vector!.hex}"/></g>`;
+  if (style === 'icon') return `${art(-6, -6, 156)}${dot}`;
+  return `${art(8, -6, 128)}${text(label, 72, 134, 20, deck.theme.foreground, { weight: 'bold' })}${dot}`;
+}
+
 /** The dance frame being drawn by keySvg (agent keys only use it while their agent dances). */
 let frameNow = 0;
-export const DANCE_FPS = 4;
+/** The dance keySvg draws: the deck theme's. */
+let danceNow: DanceStyle = 'haidilao';
 
 export const isDancing = (state: DeckState, id: string, now = Date.now()): boolean =>
   !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
@@ -242,6 +265,7 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = 
   useFonts(deck, state, slot);
   scale = size / KEY_SIZE;
   frameNow = frame;
+  danceNow = deck.theme.dance;
   const { background: bg } = deck.theme;
   const whole = override(`key-${pad2(slot)}`);
   if (whole) return svgDoc(KEY_SIZE, KEY_SIZE, bg, `<image href="${whole}" width="144" height="144"/>`, size);
@@ -258,9 +282,15 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = 
       body = sendKey(deck, key, state.armed?.slot === slot);
       break;
     case 'open_app': {
-      const icon = key.icon ? resolveIcon(key.icon) : null;
-      const image = icon && 'image' in icon ? icon.image : icon ? null : appIcon(key.app);
-      body = iconKey(deck, key, image, icon && 'path' in icon ? icon : null, key.label ?? key.app);
+      if (state.appTest && slot >= 11 && slot <= 15) {
+        const demo = ['classic', 'big', 'icon', 'logo', 'big'] as const;
+        body = appKey(deck, { type: 'open_app', app: 'Spotify' }, demo[slot - 11]!, slot === 15);
+        break;
+      }
+      const style = deck.theme.app_style;
+      body = key.icon
+        ? appKey(deck, key, style === 'logo' ? 'big' : style, false)
+        : appKey(deck, key, style, (state.running ?? []).includes(key.app));
       break;
     }
     case 'open_url':
@@ -439,9 +469,10 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
     const key = keyAt(deck, slot);
     if (key.type !== 'agent') continue;
     if (isDancing(state, key.agent)) {
-      const bmps = [0, 1, 2, 3].map((f) => rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
+      const count = danceFrames(shownAgent(deck, state, key.agent).mascot, deck.theme.dance).length;
+      const bmps = Array.from({ length: count }, (_, f) => rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
       const frames = bmps.map((b, f) => (writeIfChanged(frameFile(slot, f), b), frameFile(slot, f)));
-      anim[pad2(slot)] = { frames, fps: DANCE_FPS, until: state.dancing!.until, sig: sigOf(bmps) };
+      anim[pad2(slot)] = { frames, fps: DANCE_STYLE_FPS[deck.theme.dance], until: state.dancing!.until, sig: sigOf(bmps) };
       continue;
     }
     const scroll = marquee(deck, state, slot, key.agent);

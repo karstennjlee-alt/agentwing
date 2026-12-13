@@ -91,6 +91,10 @@ export const deckSchema = z
       font: z.enum(FONTS).default('helvetica'),
       /** Command keys (/compact …). */
       command_font: z.enum(FONTS).default('menlo'),
+      /** App keys: classic (icon + label), big (larger icon), icon (icon only), logo (flat brand logo). */
+      app_style: z.enum(['classic', 'big', 'icon', 'logo']).default('big'),
+      /** How the mascots dance (`agentdeck dance`): the Haidilao dance (科目三), or the original bounce. */
+      dance: z.enum(['haidilao', 'classic']).default('haidilao'),
     }),
     terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
     /** How an agent key starts a new session: a plain terminal tab, or inside tmux. */

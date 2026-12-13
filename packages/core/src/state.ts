@@ -36,6 +36,10 @@ export interface DeckState {
   dancing?: { agents: string[]; until: number } | null;
   /** `agentdeck font test`: each column of keys drawn in a different font. */
   fontTest?: boolean | 'serif';
+  /** `agentdeck app-style test`: the bottom row shows each app-key style. */
+  appTest?: boolean;
+  /** Apps from open_app keys that are running (green dot). */
+  running?: string[];
 }
 
 const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
@@ -43,7 +47,7 @@ const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
 export function readState(file = paths.state): DeckState {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<DeckState>;
-    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null, dancing: raw.dancing ?? null, fontTest: raw.fontTest ?? false };
+    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null, dancing: raw.dancing ?? null, fontTest: raw.fontTest ?? false, appTest: raw.appTest ?? false, running: raw.running ?? [] };
   } catch {
     return structuredClone(EMPTY);
   }

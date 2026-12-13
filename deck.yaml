@@ -11,6 +11,7 @@ theme:
   muted: "#6B6B73"
   font: avenir # titles, labels, status: helvetica | avenir | sf-compact | menlo
   command_font: menlo # command keys (/compact …)
+  # dance: haidilao # how mascots dance (agentdeck dance): haidilao | classic
 
 # Where new agent sessions open: terminal | iterm | ghostty
 terminal: terminal

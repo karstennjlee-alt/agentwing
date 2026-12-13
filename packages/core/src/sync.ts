@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 // Keep the agent keys in step with the Claude sessions actually open — in any terminal or
 // in the Claude desktop app. Each agent key shows one live session: a tmux session named
 // after the key binds to it; the rest fill free keys by rank (see rank()). Sessions that
@@ -103,6 +104,8 @@ export function sync(deck: DeckConfig): boolean {
     }
     applySessions(deck, s, sessions);
     followFront(s);
+    const running = runningApps(deck);
+    if (running.join() !== (s.running ?? []).join()) s.running = running;
   });
 }
 
@@ -185,4 +188,12 @@ function followFront(s: DeckState): void {
     if (session) hit = bindings.find(([, b]) => b.tmuxSession === session)?.[0];
   }
   if (hit && s.active !== hit) s.active = hit;
+}
+
+/** Apps named by open_app keys that have a process running from their bundle. */
+export function runningApps(deck: DeckConfig): string[] {
+  const apps = [...new Set(Object.values(deck.keys).flatMap((k) => (k.type === 'open_app' ? [k.app] : [])))];
+  if (apps.length === 0) return [];
+  const comms = execFileSync('/bin/ps', ['-axo', 'comm='], { encoding: 'utf8', maxBuffer: 16 << 20 });
+  return apps.filter((a) => comms.includes(`/${a}.app/Contents/MacOS/`)).sort();
 }

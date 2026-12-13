@@ -85,6 +85,14 @@ function takeArmed(slot: number, now = Date.now()): boolean {
   return go;
 }
 
+/** A long press: quits an app key's running app; on any other key it is a normal press. */
+export function hold(deck: DeckConfig, slot: number): string {
+  const key = keyAt(deck, slot);
+  if (key.type !== 'open_app') return press(deck, slot);
+  const r = spawnSync('/usr/bin/osascript', ['-e', `if application ${JSON.stringify(key.app)} is running then tell application ${JSON.stringify(key.app)} to quit`], { stdio: 'ignore', timeout: 10_000 });
+  return r.status === 0 ? `quit ${key.app}` : `couldn't quit ${key.app}`;
+}
+
 export function press(deck: DeckConfig, slot: number): string {
   const key = keyAt(deck, slot);
   log(`press ${slot} ${key.type}`);

@@ -7,6 +7,7 @@ import streamDeck, {
   type DidReceiveSettingsEvent,
   type KeyAction,
   type KeyDownEvent,
+  KeyUpEvent,
   type WillAppearEvent,
   type WillDisappearEvent,
 } from '@elgato/streamdeck';
@@ -164,18 +165,43 @@ class AgentDeckAction extends SingletonAction<Settings> {
     shown.delete(ev.action.id);
   }
 
+  // A tap runs on release; holding HOLD_MS runs `agentdeck hold` (quits an app key's app;
+  // any other key just presses), so a press is never lost if the release goes missing.
   override async onKeyDown(ev: KeyDownEvent<Settings>): Promise<void> {
     const entry = keys.get(ev.action.id);
     if (!entry) return;
-    appendFileSync(join(ROOT, 'events.log'), `${new Date().toISOString()} press ${entry.slot} device ${ev.action.device.id}\n`);
-    if (!existsSync(CLI)) return;
-    execFile(CLI, ['press', String(entry.slot)], { timeout: 15_000 }, (err) => {
-      if (err) {
-        streamDeck.logger.warn(`slot ${entry.slot}: ${err.message}`);
-        void entry.act.showAlert();
-      }
-    });
+    clearTimeout(held.get(ev.action.id));
+    held.set(
+      ev.action.id,
+      setTimeout(() => {
+        held.delete(ev.action.id);
+        run(entry, 'hold', ev.action.device.id);
+      }, HOLD_MS),
+    );
   }
+
+  override async onKeyUp(ev: KeyUpEvent<Settings>): Promise<void> {
+    const entry = keys.get(ev.action.id);
+    const timer = held.get(ev.action.id);
+    if (!entry || timer === undefined) return;
+    clearTimeout(timer);
+    held.delete(ev.action.id);
+    run(entry, 'press', ev.action.device.id);
+  }
+}
+
+const HOLD_MS = 500;
+const held = new Map<string, ReturnType<typeof setTimeout>>();
+
+function run(entry: { act: KeyAction<Settings>; slot: number }, cmd: 'press' | 'hold', device: string): void {
+  appendFileSync(join(ROOT, 'events.log'), `${new Date().toISOString()} ${cmd} ${entry.slot} device ${device}\n`);
+  if (!existsSync(CLI)) return;
+  execFile(CLI, [cmd, String(entry.slot)], { timeout: 15_000 }, (err) => {
+    if (err) {
+      streamDeck.logger.warn(`slot ${entry.slot}: ${err.message}`);
+      void entry.act.showAlert();
+    }
+  });
 }
 
 for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentDeckAction(uuid, toKey));
