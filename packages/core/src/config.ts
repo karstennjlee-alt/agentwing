@@ -71,7 +71,7 @@ const agentSchema = z.object({
   label: z.string().max(16),
   cli: z.string(),
   color: hex,
-  mascot: z.enum(['crab', 'crab-alt', 'codex', 'gemini', 'robot']).default('robot'),
+  mascot: z.enum(['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round', 'codex', 'gemini', 'robot']).default('robot'),
   badge: z.string().max(2),
   cwd: z.string().default('~'),
 });

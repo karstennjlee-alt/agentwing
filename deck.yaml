@@ -21,9 +21,9 @@ launch: terminal
 agents:
   agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
   agent2: { label: "Agent 2", cli: claude, color: "#E59866", mascot: crab-alt, badge: "2", cwd: "~" }
-  agent3: { label: "Agent 3", cli: claude, color: "#C96442", mascot: crab, badge: "3", cwd: "~" }
-  agent4: { label: "Agent 4", cli: claude, color: "#EBA77E", mascot: crab-alt, badge: "4", cwd: "~" }
-  agent5: { label: "Agent 5", cli: claude, color: "#B85C3C", mascot: crab, badge: "5", cwd: "~" }
+  agent3: { label: "Agent 3", cli: claude, color: "#C96442", mascot: crab-stalk, badge: "3", cwd: "~" }
+  agent4: { label: "Agent 4", cli: claude, color: "#EBA77E", mascot: crab-fists, badge: "4", cwd: "~" }
+  agent5: { label: "Agent 5", cli: claude, color: "#B85C3C", mascot: crab-round, badge: "5", cwd: "~" }
 
 # Per-CLI keystrokes (tmux key names). Approve/reject only fire while the agent is
 # waiting for approval, so a stray press can never submit half-typed text.
