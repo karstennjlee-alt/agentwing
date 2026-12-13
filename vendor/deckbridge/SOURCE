@@ -1,0 +1,5 @@
+DeckBridge runtime vendored by scripts/vendor-deckbridge.sh on 2026-12-13T23:08:32Z
+branch: akp153e-rev2-side-keys
+commit: c6328ca962fae9b40da27deb0ca8b8b4d9350033
+tjs:    v26.11.0
+Upstream: https://github.com/lukasMega/DeckBridge (MIT, see LICENSE)

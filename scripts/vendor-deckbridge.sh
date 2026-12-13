@@ -30,7 +30,6 @@ cp "$SRC/LICENSE" "$OUT.tmp/LICENSE"
 chmod 755 "$OUT.tmp/tjs"
 {
   echo "DeckBridge runtime vendored by scripts/vendor-deckbridge.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "from:   $SRC"
   echo "branch: $(git -C "$SRC" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
   echo "commit: $(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo '?')$(git -C "$SRC" diff --quiet HEAD 2>/dev/null || echo ' (+ uncommitted changes)')"
   echo "tjs:    $("$OUT.tmp/tjs" --version 2>/dev/null || echo '?')"
