@@ -1,0 +1,146 @@
+// agentdeck — the command behind every key press, hook and render.
+//   agentdeck init                 set up ~/.agentdeck (deck.yaml, bin shim) and render
+//   agentdeck render               re-render all keys and the strip
+//   agentdeck press <slot>         run slot 1–15's deck.yaml action (called by the plugin)
+//   agentdeck select <agent>       make an agent active and focus/open its session
+//   agentdeck state <agent> <st>   set an agent's state (offline|idle|thinking|needs_approval|done)
+//   agentdeck hook [event]         agent lifecycle hook; reads the hook JSON on stdin
+//   agentdeck hooks-config         print the Claude Code hooks block for ~/.claude/settings.json
+//   agentdeck status | doctor
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  AGENT_STATES,
+  PressError,
+  handleHook,
+  hasSession,
+  loadDeck,
+  paths,
+  press,
+  readState,
+  selectAgent,
+  setAgentState,
+  tmuxBin,
+  type AgentState,
+  type HookPayload,
+} from '@agentdeck/core';
+import { renderAll } from '@agentdeck/icon-gen';
+
+const self = realpathSync(fileURLToPath(import.meta.url));
+const repoRoot = resolve(dirname(self), '../../..');
+
+function render(): number {
+  return renderAll(loadDeck(), readState());
+}
+
+function readStdin(): string {
+  try {
+    return process.stdin.isTTY ? '' : readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PermissionRequest', 'Notification', 'Stop', 'SessionEnd'];
+
+function hooksConfig(): object {
+  const command = join(paths.bin, 'agentdeck');
+  const hooks: Record<string, unknown> = {};
+  for (const event of HOOK_EVENTS) hooks[event] = [{ hooks: [{ type: 'command', command: `${command} hook ${event}`, timeout: 10 }] }];
+  return { hooks };
+}
+
+function init(): void {
+  for (const dir of [paths.root, paths.render, paths.strip, paths.cache, paths.customIcons, paths.brands, paths.bin]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  if (!existsSync(paths.deck)) {
+    copyFileSync(join(repoRoot, 'deck.yaml'), paths.deck);
+    console.log(`created ${paths.deck}`);
+  }
+  // Absolute node + script paths: the Stream Deck app and hooks run with a minimal PATH.
+  const shim = join(paths.bin, 'agentdeck');
+  writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${self}" "$@"\n`);
+  chmodSync(shim, 0o755);
+  console.log(`installed ${shim}`);
+  console.log(`rendered ${render()} file(s)`);
+}
+
+function doctor(): void {
+  const check = (ok: boolean, what: string): void => console.log(`${ok ? '✔' : '✘'} ${what}`);
+  check(existsSync(tmuxBin()), `tmux (${tmuxBin()})`);
+  let deckOk = true;
+  try {
+    loadDeck();
+  } catch (e) {
+    deckOk = false;
+    console.log((e as Error).message);
+  }
+  check(deckOk, `deck.yaml (${paths.deck})`);
+  check(existsSync(join(paths.bin, 'agentdeck')), 'bin shim (run `agentdeck init`)');
+  const plugin = join(process.env.HOME ?? '', 'Library/Application Support/com.elgato.StreamDeck/Plugins/com.agentdeck.sdPlugin');
+  check(existsSync(plugin), 'Stream Deck plugin linked');
+  const state = readState();
+  for (const id of Object.keys(state.agents)) check(hasSession(id), `tmux session ${id}`);
+}
+
+function main(argv: string[]): number {
+  const [cmd, ...args] = argv;
+  try {
+    switch (cmd) {
+      case 'init':
+        init();
+        return 0;
+      case 'render':
+        console.log(`rendered ${render()} file(s)`);
+        return 0;
+      case 'press': {
+        const slot = Number(args[0]);
+        if (!Number.isInteger(slot) || slot < 1 || slot > 15) throw new PressError('usage: agentdeck press <1-15>');
+        const result = press(loadDeck(), slot);
+        render();
+        console.log(result);
+        return 0;
+      }
+      case 'select':
+        console.log(selectAgent(loadDeck(), args[0] ?? ''));
+        render();
+        return 0;
+      case 'state': {
+        const [id, st] = args as [string, AgentState];
+        if (!id || !AGENT_STATES.includes(st)) throw new PressError(`usage: agentdeck state <agent> <${AGENT_STATES.join('|')}>`);
+        if (setAgentState(id, st)) render();
+        return 0;
+      }
+      case 'hook': {
+        // Never fail or print: a hook must not disturb the agent it reports on.
+        try {
+          const payload = JSON.parse(readStdin() || '{}') as HookPayload;
+          const event = args[0] ?? payload.hook_event_name ?? '';
+          if (handleHook(loadDeck(), event, payload)) render();
+        } catch {
+          /* ignore */
+        }
+        return 0;
+      }
+      case 'hooks-config':
+        console.log(JSON.stringify(hooksConfig(), null, 2));
+        return 0;
+      case 'status':
+        console.log(JSON.stringify(readState(), null, 2));
+        return 0;
+      case 'doctor':
+        doctor();
+        return 0;
+      default:
+        console.log('usage: agentdeck <init|render|press|select|state|hook|hooks-config|status|doctor>');
+        return cmd ? 1 : 0;
+    }
+  } catch (e) {
+    console.error(e instanceof PressError ? e.message : (e as Error).stack);
+    return 1;
+  }
+}
+
+process.exitCode = main(process.argv.slice(2));

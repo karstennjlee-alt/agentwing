@@ -1,0 +1,65 @@
+# AgentDeck layout — the single source of truth for keys, agents and look.
+# `agentdeck init` copies this to ~/.agentdeck/deck.yaml; edit that copy, then run
+# `agentdeck render` (the MCP server and hooks re-render on their own).
+#
+# Slots are numbered 1–15: left→right, top→bottom (1 = top-left, 15 = bottom-right).
+version: 1
+
+theme:
+  background: "#050505" # key canvas; try "#121216" (charcoal) if you prefer
+  foreground: "#EDEDED"
+  muted: "#6B6B73"
+
+# Where agent sessions open: terminal | iterm | ghostty
+terminal: terminal
+
+# Up to three agents. Each runs in its own tmux session named after its id, so the
+# deck can send keys to it without touching window focus.
+agents:
+  agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
+  agent2: { label: "Agent 2", cli: claude, color: "#E59866", mascot: crab-alt, badge: "2", cwd: "~" }
+  agent3: { label: "Codex", cli: codex, color: "#10A37F", mascot: codex, badge: "X", cwd: "~" }
+
+# Per-CLI keystrokes (tmux key names). Approve/reject only fire while the agent is
+# waiting for approval, so a stray press can never submit half-typed text.
+clis:
+  claude:
+    command: claude
+    approve: [Enter] # the permission menu opens on "Yes"; Enter picks it
+    reject: [Escape]
+    interrupt: [Escape]
+  codex:
+    command: codex
+    approve: ["y"]
+    reject: [Escape]
+    interrupt: [Escape]
+  gemini:
+    command: gemini
+    approve: [Enter]
+    reject: [Escape]
+    interrupt: [Escape]
+
+# Allowed key types:
+#   agent     select an agent and focus (or open) its session
+#   preset    approve | reject | interrupt — sent to the active agent
+#   send      text (typed, then Enter) or keys (tmux key names) to the active agent
+#   open_app  launch or focus a macOS app      open_url  open a URL
+#   shortcut  run a macOS Shortcuts shortcut by name
+# Optional on any key: label, icon ("app:<App Name>", "si:<simple-icons slug>",
+# "file:<path>"), style: color | monochrome.
+keys:
+  1: { type: agent, agent: agent1 }
+  2: { type: agent, agent: agent2 }
+  3: { type: agent, agent: agent3 }
+  4: { type: preset, preset: approve, label: Approve }
+  5: { type: preset, preset: interrupt, label: Esc }
+  6: { type: open_app, app: Google Chrome, label: Chrome }
+  7: { type: open_app, app: Visual Studio Code, label: VS Code }
+  8: { type: open_app, app: Xcode }
+  9: { type: open_app, app: Terminal }
+  10: { type: send, text: /compact, label: compact }
+  11: { type: send, keys: [C-c], label: Ctrl+C }
+  12: { type: send, text: /model, label: model }
+  13: { type: open_app, app: Spotify }
+  14: { type: open_url, url: "https://github.com", label: GitHub, icon: "si:github" }
+  15: { type: send, text: /clear, label: clear }

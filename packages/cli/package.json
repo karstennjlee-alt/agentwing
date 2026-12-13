@@ -1,0 +1,11 @@
+{
+  "name": "@agentdeck/cli",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "agentdeck": "dist/agentdeck.mjs" },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/agentdeck.mjs --external:@resvg/resvg-js --external:simple-icons --banner:js=\"import { createRequire as __agentdeckRequire } from 'node:module'; const require = __agentdeckRequire(import.meta.url);\""
+  },
+  "dependencies": { "@agentdeck/core": "*", "@agentdeck/icon-gen": "*" }
+}

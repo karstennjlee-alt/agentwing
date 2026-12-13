@@ -1,0 +1,25 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export const ROOT = process.env.AGENTDECK_HOME ?? join(homedir(), '.agentdeck');
+
+export const paths = {
+  root: ROOT,
+  deck: join(ROOT, 'deck.yaml'),
+  state: join(ROOT, 'state.json'),
+  render: join(ROOT, 'render'),
+  strip: join(ROOT, 'strip'),
+  cache: join(ROOT, 'cache'),
+  /** User drop-in art: key-NN.(png|svg) overrides a whole key; <name>.(png|svg) is an icon. */
+  customIcons: join(ROOT, 'custom-icons'),
+  /** Real brand art (Claude, OpenAI, …): local only, never part of the repo. */
+  brands: join(ROOT, 'brands'),
+  bin: join(ROOT, 'bin'),
+  log: join(ROOT, 'events.log'),
+};
+
+export const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+export function expandHome(p: string): string {
+  return p === '~' ? homedir() : p.startsWith('~/') ? join(homedir(), p.slice(2)) : p;
+}

@@ -1,0 +1,97 @@
+// deck.yaml: schema, defaults and loading. Every key action is one of a fixed set of
+// structured types — there is no raw shell action anywhere in the config.
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { z } from 'zod';
+import { paths } from './paths';
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'expected a #rrggbb colour');
+/** tmux key names we allow: named keys, C-x/M-x chords, or one printable character. */
+export const tmuxKey = z
+  .string()
+  .regex(
+    /^(Enter|Escape|Tab|BTab|BSpace|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|[CM]-[a-z0-9]|[ -~])$/,
+    'not an allowed tmux key',
+  );
+/** One line of printable text: typed literally, never interpreted by a shell. */
+const line = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[^\n\r\t\x00-\x1f]*$/, 'must be one line of plain text');
+
+export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
+
+const common = {
+  label: z.string().max(16).optional(),
+  icon: z.string().max(200).optional(),
+  style: z.enum(['color', 'monochrome']).optional(),
+};
+
+export const keySchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('agent'), agent: agentId, ...common }),
+  z.object({ type: z.literal('preset'), preset: z.enum(['approve', 'reject', 'interrupt']), ...common }),
+  z
+    .object({ type: z.literal('send'), text: line.optional(), keys: z.array(tmuxKey).min(1).max(8).optional(), ...common })
+    .refine((k) => !!k.text !== !!k.keys, 'a send key needs exactly one of text or keys'),
+  z.object({ type: z.literal('open_app'), app: z.string().min(1).max(80).regex(/^[^/\n]+$/), ...common }),
+  z.object({ type: z.literal('open_url'), url: z.string().url().regex(/^https?:\/\//, 'http(s) only'), ...common }),
+  z.object({ type: z.literal('shortcut'), shortcut: z.string().min(1).max(80), ...common }),
+  z.object({ type: z.literal('empty'), ...common }),
+]);
+export type KeyConfig = z.infer<typeof keySchema>;
+
+const cliSchema = z.object({
+  command: z.string().regex(/^[A-Za-z0-9._-]+$/, 'a bare command name, e.g. claude'),
+  approve: z.array(tmuxKey).min(1),
+  reject: z.array(tmuxKey).min(1),
+  interrupt: z.array(tmuxKey).min(1),
+});
+
+const agentSchema = z.object({
+  label: z.string().max(16),
+  cli: z.string(),
+  color: hex,
+  mascot: z.enum(['crab', 'crab-alt', 'codex', 'gemini', 'robot']).default('robot'),
+  badge: z.string().max(2),
+  cwd: z.string().default('~'),
+});
+export type AgentConfig = z.infer<typeof agentSchema>;
+
+export const deckSchema = z
+  .object({
+    version: z.literal(1),
+    theme: z.object({ background: hex, foreground: hex, muted: hex }),
+    terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
+    agents: z.record(agentId, agentSchema),
+    clis: z.record(z.string(), cliSchema),
+    keys: z.record(z.string().regex(/^([1-9]|1[0-5])$/, 'slots are 1–15'), keySchema),
+  })
+  .superRefine((deck, ctx) => {
+    for (const [id, agent] of Object.entries(deck.agents)) {
+      if (!deck.clis[agent.cli]) ctx.addIssue({ code: 'custom', path: ['agents', id, 'cli'], message: `no clis.${agent.cli} preset` });
+    }
+    for (const [slot, key] of Object.entries(deck.keys)) {
+      if (key.type === 'agent' && !deck.agents[key.agent]) {
+        ctx.addIssue({ code: 'custom', path: ['keys', slot, 'agent'], message: `unknown agent ${key.agent}` });
+      }
+    }
+  });
+export type DeckConfig = z.infer<typeof deckSchema>;
+
+export function parseDeck(source: string): DeckConfig {
+  const result = deckSchema.safeParse(parse(source));
+  if (!result.success) {
+    const issues = result.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`deck.yaml is invalid:\n${issues}`);
+  }
+  return result.data;
+}
+
+export function loadDeck(file = paths.deck): DeckConfig {
+  return parseDeck(readFileSync(file, 'utf8'));
+}
+
+export function keyAt(deck: DeckConfig, slot: number): KeyConfig {
+  return deck.keys[String(slot)] ?? { type: 'empty' };
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@agentdeck/icon-gen",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": { "@agentdeck/core": "*", "@resvg/resvg-js": "^2.6.2", "simple-icons": "^16.41.0" }
+}

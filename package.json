@@ -12,6 +12,13 @@
     "node": ">=20.5.1"
   },
   "devDependencies": {
-    "@resvg/resvg-js": "^2.6.2"
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "build": "npm run build -w packages/cli && npm run build -w packages/streamdeck-plugin",
+    "typecheck": "tsc -p . && tsc -p packages/streamdeck-plugin"
   }
 }
