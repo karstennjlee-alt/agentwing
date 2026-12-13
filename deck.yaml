@@ -9,7 +9,7 @@ theme:
   background: "#050505" # key canvas; try "#121216" (charcoal) if you prefer
   foreground: "#EDEDED"
   muted: "#6B6B73"
-  # costume: santa # what the mascots wear: none | santa | chef | sunglasses | party | headphones | bowtie | crown (an agent can set its own)
+  # costume: santa # what the mascots wear: none | santa | chef | sunglasses | party | headphones | moustache | crown (an agent can set its own)
   # idle: shuffle # idle animations: shuffle | none | blink | look | yawn | tap | doze | wave | coffee | boba
   # done_dance: victory # when a session finishes; any dance: haidilao | classic | moonwalk | robot | disco | sprinkler | victory | random
   font: avenir # titles, labels, status: helvetica | avenir | sf-compact | menlo
@@ -23,6 +23,9 @@ terminal: terminal
 launch: terminal
 # Also show Claude desktop app sessions on the agent keys (shown only: they can't take commands)
 desktop_sessions: false
+# Also show Claude Code chats from the VS Code / Cursor extension (shown only: they take
+# commands in the editor). Agents in an editor's integrated terminal always show.
+editor_sessions: true
 
 # Three agent keys. Running CLIs (claude, codex, gemini, aider, …) in any terminal show up
 # here on their own, oldest first; pressing an empty agent key starts its `cli` in `cwd`.

@@ -28,7 +28,7 @@ export const FONTS = ['helvetica', 'avenir', 'avenir-condensed', 'sf-compact', '
 /** Dances (the haidilao/classic built-ins plus the extra dances), idle animations, costumes. */
 export const DANCES = ['haidilao', 'classic', 'moonwalk', 'robot', 'disco', 'sprinkler', 'victory', 'random'] as const;
 export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze', 'wave', 'coffee', 'boba'] as const;
-export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'bowtie', 'crown'] as const;
+export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'moustache', 'crown'] as const;
 
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
 

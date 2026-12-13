@@ -50,7 +50,8 @@ export const COSTUMES: Record<string, Costume> = {
   chef: {
     label: "Chef's hat",
     props: dressed((f) => [
-      hat(f, ['.WW.WW.', 'WWWWWWW', '.GWGWG.'], { W: '#FAFAFA', G: '#C9CCD3' }),
+      // Puffs on top, a shaded right side for roundness, and a dark band so it reads as a hat.
+      hat(f, ['.WW.WS.', 'WWWWWWS', '.WWWWS.', '.GGGGG.'], { W: '#FFFFFF', S: '#BFC4CE', G: '#6E7480' }),
     ]),
   },
 
@@ -96,12 +97,12 @@ export const COSTUMES: Record<string, Costume> = {
     }),
   },
 
-  // A dapper bow just under the chin, wings swept out from a dark knot; bright blue, since a
-  // black one reads as holes in the body.
-  bowtie: {
-    label: 'Bow tie',
+  // A curly handlebar moustache under the eyes: reads at a glance even at key size (a bow
+  // tie had no room — these crabs have no neck).
+  moustache: {
+    label: 'Moustache',
     props: dressed((f) => [
-      { rows: ['BB.BB', 'BBKBB', 'BB.BB'], palette: { B: '#56C8F5', K: '#1F6FB2' }, x: f.mid - 2, y: f.e.bottom + 1 },
+      { rows: ['K.....K', '.KK.KK.'], palette: { K: '#2A1A10' }, x: f.mid - 3, y: f.e.bottom + 1 },
     ]),
   },
 
