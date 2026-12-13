@@ -2,25 +2,155 @@
   "Name": "AgentDeck",
   "Version": "0.1.0.0",
   "Author": "karstennjlee-alt",
-  "Description": "Live, file-driven keys for AI coding agents. Each key shows ~/.agentdeck/render/key-NN.png and runs the action bound to its slot in deck.yaml.",
+  "Description": "Keys for AI coding agents: Claude sessions with live status, approve, commands and apps. Everything is stored in ~/.agentdeck/deck.yaml.",
   "UUID": "com.agentdeck",
   "Category": "AgentDeck",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",
   "CodePath": "bin/plugin.js",
   "SDKVersion": 3,
-  "Software": { "MinimumVersion": "7.1" },
-  "OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
-  "Nodejs": { "Version": "24", "Debug": "disabled" },
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24",
+    "Debug": "disabled"
+  },
   "Actions": [
     {
-      "Name": "AgentDeck Slot",
-      "UUID": "com.agentdeck.slot",
-      "Icon": "imgs/action",
-      "Tooltip": "Shows the live AgentDeck image for this position and runs its deck.yaml action.",
-      "Controllers": ["Keypad"],
+      "Name": "Claude Session",
+      "UUID": "com.agentdeck.session",
+      "Icon": "imgs/actions/session",
+      "Tooltip": "One of your open Claude sessions: live status, press to switch to it.",
+      "Controllers": [
+        "Keypad"
+      ],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "imgs/key", "ShowTitle": false }]
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Approve",
+      "UUID": "com.agentdeck.approve",
+      "Icon": "imgs/actions/approve",
+      "Tooltip": "Say yes to the selected session’s permission prompt.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Esc (Stop)",
+      "UUID": "com.agentdeck.esc",
+      "Icon": "imgs/actions/esc",
+      "Tooltip": "Stop the selected session.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Send Command",
+      "UUID": "com.agentdeck.send",
+      "Icon": "imgs/actions/send",
+      "Tooltip": "Type a command (like /compact) into the selected session.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Open App",
+      "UUID": "com.agentdeck.app",
+      "Icon": "imgs/actions/app",
+      "Tooltip": "Open a Mac app, or its website if it isn’t installed.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Open Website",
+      "UUID": "com.agentdeck.url",
+      "Icon": "imgs/actions/url",
+      "Tooltip": "Open a web address.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Run Shortcut",
+      "UUID": "com.agentdeck.shortcut",
+      "Icon": "imgs/actions/shortcut",
+      "Tooltip": "Run a macOS Shortcut.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "From deck.yaml",
+      "UUID": "com.agentdeck.slot",
+      "Icon": "imgs/actions/slot",
+      "Tooltip": "Whatever ~/.agentdeck/deck.yaml says for this key.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
     }
-  ]
+  ],
+  "PropertyInspectorPath": "ui/settings.html"
 }

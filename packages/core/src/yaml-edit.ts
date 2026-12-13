@@ -1,7 +1,11 @@
 // Comment- and format-preserving edit of one `keys.<slot>` entry in deck.yaml.
 // The Document API locates the node; only its source range is rewritten, so every
 // other byte of the file (comments, spacing, quoting, long lines) stays as it was.
+import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import { keySchema, parseDeck } from './config';
+import { paths } from './paths';
+import { writeAtomic } from './state';
 import { Document, isMap, isNode, isScalar, parseDocument, type Pair, type YAMLMap } from 'yaml';
 
 /** `{ type: send, text: /x }` — the deck.yaml house style for one key. */
@@ -62,4 +66,47 @@ function splice(source: string, keys: YAMLMap, slot: number, value: object): str
   const eol = source.indexOf('\n', v.range[1]);
   if (eol === -1) return `${source}\n${line.trimEnd()}\n`;
   return source.slice(0, eol + 1) + line + source.slice(eol + 1);
+}
+
+/**
+ * Set one key in the user's deck.yaml (comments and layout kept), validated as a whole
+ * before writing. Returns false when the key already has exactly this value.
+ */
+export function setDeckKey(slot: number, value: object, file = paths.deck): boolean {
+  const source = readFileSync(file, 'utf8');
+  const current = parseDeck(source).keys[String(slot)];
+  const wanted = keySchema.parse(value);
+  if (current && isDeepStrictEqual(keySchema.parse(current), wanted)) return false;
+  const next = setKeyInYaml(source, slot, value);
+  parseDeck(next); // throws with the problems; nothing written
+  writeAtomic(file, next);
+  return true;
+}
+
+const MASCOTS = ['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round'] as const;
+const MORE_COLORS = ['#5EA8F2', '#F2C14E', '#2DD4BF', '#FB923C', '#E879F9', '#94A3B8'];
+
+/** Add one more Claude agent to deck.yaml (next free id, a mascot and colour); returns its id. */
+export function addAgent(cli = 'claude', file = paths.deck): string {
+  const source = readFileSync(file, 'utf8');
+  const deck = parseDeck(source);
+  const ids = Object.keys(deck.agents);
+  let n = ids.length + 1;
+  while (deck.agents[`agent${n}`]) n++;
+  const id = `agent${n}`;
+  const used = new Set(Object.values(deck.agents).map((a) => a.color.toUpperCase()));
+  const color = MORE_COLORS.find((c) => !used.has(c)) ?? MORE_COLORS[n % MORE_COLORS.length]!;
+  const mascot = MASCOTS[(n - 1) % MASCOTS.length]!;
+  const line = `  ${id}: { label: "Agent ${n}", cli: ${cli}, color: "${color}", mascot: ${mascot}, badge: "${n % 100}", cwd: "~" }`;
+  const lines = source.split('\n');
+  // After the last agent entry inside the top-level `agents:` block.
+  const start = lines.findIndex((l) => /^agents:\s*$/.test(l));
+  if (start < 0) throw new YamlEditError('deck.yaml has no block-style agents: section');
+  let last = start;
+  for (let i = start + 1; i < lines.length && (/^\s/.test(lines[i]!) || lines[i] === ''); i++) if (/^\s+[a-z][\w-]*:/.test(lines[i]!)) last = i;
+  lines.splice(last + 1, 0, line);
+  const next = lines.join('\n');
+  parseDeck(next);
+  writeAtomic(file, next);
+  return id;
 }

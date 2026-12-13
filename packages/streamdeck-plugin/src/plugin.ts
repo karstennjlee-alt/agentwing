@@ -3,8 +3,8 @@
 // repaints whenever that file changes. Presses go to the `agentdeck` CLI, which runs the
 // slot's deck.yaml action. The plugin itself never runs arbitrary shell commands.
 import streamDeck, {
-  action,
   SingletonAction,
+  type DidReceiveSettingsEvent,
   type KeyAction,
   type KeyDownEvent,
   type WillAppearEvent,
@@ -52,28 +52,93 @@ function imageFor(slot: number): string {
   return placeholder(slot);
 }
 
-@action({ UUID: 'com.agentdeck.slot' })
-class SlotAction extends SingletonAction<SlotSettings> {
-  private readonly keys = new Map<string, { act: KeyAction<SlotSettings>; slot: number }>();
-  private readonly shown = new Map<string, string>();
+type Settings = Record<string, string | boolean | number | undefined> & SlotSettings;
 
-  override async onWillAppear(ev: WillAppearEvent<SlotSettings>): Promise<void> {
+/**
+ * The deck.yaml key an action stands for, from its settings (null: keep whatever deck.yaml
+ * has, as the generic Slot does, or the settings are not filled in yet).
+ */
+type ToKey = (s: Settings) => Record<string, unknown> | null;
+
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const withLabel = (k: Record<string, unknown>, s: Settings): Record<string, unknown> => (str(s.label) ? { ...k, label: str(s.label).slice(0, 16) } : k);
+
+/** Every AgentDeck action: dropping one on a key (or editing its settings) writes that key
+ *  into deck.yaml, the art comes from the AgentDeck renderer, a press runs `agentdeck press`. */
+const ACTIONS: Record<string, ToKey> = {
+  'com.agentdeck.slot': () => null,
+  'com.agentdeck.session': () => ({ type: 'session' }),
+  'com.agentdeck.approve': (s) => withLabel({ type: 'preset', preset: 'approve' }, s),
+  'com.agentdeck.esc': (s) => withLabel({ type: 'preset', preset: 'interrupt' }, s),
+  'com.agentdeck.send': (s) =>
+    str(s.text)
+      ? withLabel({ type: 'send', text: str(s.text), ...(s.enter === false ? { enter: false } : {}), ...(s.confirm === true ? { confirm: true } : {}) }, s)
+      : null,
+  'com.agentdeck.app': (s) => (str(s.app) ? withLabel({ type: 'open_app', app: str(s.app), ...(str(s.url) ? { url: str(s.url) } : {}) }, s) : null),
+  'com.agentdeck.url': (s) => (/^https?:\/\/\S+$/.test(str(s.url)) ? withLabel({ type: 'open_url', url: str(s.url) }, s) : null),
+  'com.agentdeck.shortcut': (s) => (str(s.shortcut) ? withLabel({ type: 'shortcut', shortcut: str(s.shortcut) }, s) : null),
+};
+
+/** Every visible AgentDeck key, whichever action it is: id → its key and slot. */
+const keys = new Map<string, { act: KeyAction<Settings>; slot: number }>();
+const shown = new Map<string, string>();
+
+async function paint(id: string): Promise<void> {
+  const entry = keys.get(id);
+  if (!entry) return;
+  const image = imageFor(entry.slot);
+  if (shown.get(id) === image) return;
+  shown.set(id, image);
+  await entry.act.setImage(image);
+}
+
+/** Repaint every key, or only the keys of the given slots; unchanged images are skipped. */
+async function repaint(slots?: ReadonlySet<number>): Promise<void> {
+  for (const [id, { slot }] of keys) if (!slots || slots.has(slot)) await paint(id);
+}
+
+/** Write the action's key into deck.yaml (the CLI skips it when nothing changed). */
+function applyKey(act: KeyAction<Settings>, slot: number, key: Record<string, unknown> | null): void {
+  if (!key || !existsSync(CLI)) return;
+  execFile(CLI, ['set-key', String(slot), JSON.stringify(key)], { timeout: 15_000 }, (err, _out, stderr) => {
+    if (err) {
+      streamDeck.logger.warn(`set-key ${slot}: ${(stderr || err.message).split('\n')[0]}`);
+      void act.showAlert();
+    }
+  });
+}
+
+class AgentDeckAction extends SingletonAction<Settings> {
+  constructor(
+    override readonly manifestId: string,
+    private readonly toKey: ToKey,
+  ) {
+    super();
+  }
+
+  override async onWillAppear(ev: WillAppearEvent<Settings>): Promise<void> {
     if (!ev.action.isKey()) return;
     const slot = slotOf(ev.action, ev.payload.settings);
     if (slot === null) return;
-    this.keys.set(ev.action.id, { act: ev.action, slot });
-    this.shown.delete(ev.action.id);
+    keys.set(ev.action.id, { act: ev.action, slot });
+    shown.delete(ev.action.id);
     await ev.action.setTitle('');
-    await this.paint(ev.action.id);
+    await paint(ev.action.id);
+    applyKey(ev.action, slot, this.toKey(ev.payload.settings));
   }
 
-  override onWillDisappear(ev: WillDisappearEvent<SlotSettings>): void {
-    this.keys.delete(ev.action.id);
-    this.shown.delete(ev.action.id);
+  override onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): void {
+    const entry = keys.get(ev.action.id);
+    if (entry) applyKey(entry.act, entry.slot, this.toKey(ev.payload.settings));
   }
 
-  override async onKeyDown(ev: KeyDownEvent<SlotSettings>): Promise<void> {
-    const entry = this.keys.get(ev.action.id);
+  override onWillDisappear(ev: WillDisappearEvent<Settings>): void {
+    keys.delete(ev.action.id);
+    shown.delete(ev.action.id);
+  }
+
+  override async onKeyDown(ev: KeyDownEvent<Settings>): Promise<void> {
+    const entry = keys.get(ev.action.id);
     if (!entry) return;
     appendFileSync(join(ROOT, 'events.log'), `${new Date().toISOString()} press ${entry.slot}\n`);
     if (!existsSync(CLI)) return;
@@ -84,24 +149,9 @@ class SlotAction extends SingletonAction<SlotSettings> {
       }
     });
   }
-
-  /** Repaint every key, or only the keys of the given slots; unchanged images are skipped. */
-  async repaint(slots?: ReadonlySet<number>): Promise<void> {
-    for (const [id, { slot }] of this.keys) if (!slots || slots.has(slot)) await this.paint(id);
-  }
-
-  private async paint(id: string): Promise<void> {
-    const entry = this.keys.get(id);
-    if (!entry) return;
-    const image = imageFor(entry.slot);
-    if (this.shown.get(id) === image) return;
-    this.shown.set(id, image);
-    await entry.act.setImage(image);
-  }
 }
 
-const slots = new SlotAction();
-streamDeck.actions.registerAction(slots);
+for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentDeckAction(uuid, toKey));
 
 // Watch the render dir. Writers rename finished files into place, so one event per
 // update; a short debounce folds bursts (a full re-render touches all 15 files).
@@ -116,7 +166,7 @@ watch(RENDER_DIR, (_event, name) => {
     const due = pending;
     pending = new Set();
     timer = null;
-    void slots.repaint(due);
+    void repaint(due);
   }, 30);
 });
 

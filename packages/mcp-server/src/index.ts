@@ -20,10 +20,11 @@ import {
   setAgentState,
   writeAtomic,
   type KeyConfig,
+  setKeyInYaml,
 } from '@agentdeck/core';
 import { keySvg, renderAll } from '@agentdeck/icon-gen';
 import { svgProblems } from './svg';
-import { setKeyInYaml } from './yaml-edit';
+
 
 const FONT_FILES = ['/System/Library/Fonts/HelveticaNeue.ttc', '/System/Library/Fonts/Menlo.ttc'].filter((f) => existsSync(f));
 const slotArg = z.number().int().min(1).max(15).describe('Key slot 1–15, row-major: 1 = top-left, 5 = top-right, 15 = bottom-right');

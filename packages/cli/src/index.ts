@@ -17,6 +17,8 @@ import {
   AGENT_STATES,
   PressError,
   dance,
+  setDeckKey,
+  addAgent,
   discover,
   handleHook,
   sync,
@@ -124,6 +126,25 @@ function main(argv: string[]): number {
         console.log(`dancing: ${who.join(', ')} for ${secs}s`);
         return 0;
       }
+      case 'set-key': {
+        // agentdeck set-key <slot> <key JSON> — used by the Stream Deck actions. A key of
+        // {"type":"session"} becomes an agent key for a Claude session not on another key.
+        const slot = Number(args[0]);
+        if (!Number.isInteger(slot) || slot < 1 || slot > 15 || !args[1]) throw new PressError('usage: agentdeck set-key <1-15> <json>');
+        const deck = loadDeck();
+        let key = JSON.parse(args[1]) as Record<string, unknown>;
+        if (key.type === 'session') {
+          const here = deck.keys[String(slot)];
+          const used = new Set(Object.entries(deck.keys).filter(([n, k]) => n !== String(slot) && k.type === 'agent').map(([, k]) => (k as { agent: string }).agent));
+          const agent = (here?.type === 'agent' ? here.agent : Object.keys(deck.agents).find((id) => !used.has(id))) ?? addAgent();
+          key = { type: 'agent', agent };
+        }
+        if (setDeckKey(slot, key)) {
+          render();
+          console.log(`slot ${slot} set`);
+        }
+        return 0;
+      }
       case 'sessions':
         for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
         return 0;
@@ -158,7 +179,7 @@ function main(argv: string[]): number {
         doctor();
         return 0;
       default:
-        console.log('usage: agentdeck <init|render|sync|sessions|dance|press|select|state|hook|hooks-config|status|doctor>');
+        console.log('usage: agentdeck <init|render|sync|sessions|dance|set-key|press|select|state|hook|hooks-config|status|doctor>');
         return cmd ? 1 : 0;
     }
   } catch (e) {
