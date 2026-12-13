@@ -97,6 +97,23 @@ async function repaint(slots?: ReadonlySet<number>): Promise<void> {
   for (const [id, { slot }] of keys) if (!slots || slots.has(slot)) await paint(id);
 }
 
+// Tell DeckBridge which keys are AgentDeck's on the page shown (native/claimed): only those
+// get AgentDeck art; the rest keep the Stream Deck app's own images (its built-in actions,
+// other pages and folders). Rewritten whenever AgentDeck keys appear or disappear.
+let claimTimer: NodeJS.Timeout | null = null;
+function claimKeys(): void {
+  claimTimer ??= setTimeout(() => {
+    claimTimer = null;
+    const dir = join(ROOT, 'native');
+    mkdirSync(dir, { recursive: true });
+    const slots = [...new Set([...keys.values()].map((k) => k.slot))].sort((a, b) => a - b);
+    writeFileSync(join(dir, 'claimed.tmp'), `${slots.join(',')}\n`);
+    renameSync(join(dir, 'claimed.tmp'), join(dir, 'claimed'));
+    writeFileSync(join(dir, 'rev.claim.tmp'), `${Date.now()}\n`);
+    renameSync(join(dir, 'rev.claim.tmp'), join(dir, 'rev'));
+  }, 150);
+}
+
 /** Write the action's key into deck.yaml (the CLI skips it when nothing changed). */
 function applyKey(act: KeyAction<Settings>, slot: number, key: Record<string, unknown> | null): void {
   if (!key || !existsSync(CLI)) return;
@@ -121,6 +138,7 @@ class AgentDeckAction extends SingletonAction<Settings> {
     const slot = slotOf(ev.action, ev.payload.settings);
     if (slot === null) return;
     keys.set(ev.action.id, { act: ev.action, slot });
+    claimKeys();
     shown.delete(ev.action.id);
     await ev.action.setTitle('');
     await paint(ev.action.id);
@@ -134,6 +152,7 @@ class AgentDeckAction extends SingletonAction<Settings> {
 
   override onWillDisappear(ev: WillDisappearEvent<Settings>): void {
     keys.delete(ev.action.id);
+    claimKeys();
     shown.delete(ev.action.id);
   }
 
