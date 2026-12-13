@@ -106,7 +106,15 @@ function claimKeys(): void {
     claimTimer = null;
     const dir = join(ROOT, 'native');
     mkdirSync(dir, { recursive: true });
-    const slots = [...new Set([...keys.values()].map((k) => k.slot))].sort((a, b) => a - b);
+    // Only keys on a deck that is connected: the app also reports keys on decks it merely
+    // remembers (the AKP153E can be remembered under two device ids).
+    const live = [...keys.values()].filter((k) => streamDeck.devices.getDeviceById(k.act.device.id)?.isConnected);
+    const slots = [...new Set(live.map((k) => k.slot))].sort((a, b) => a - b);
+    const byDevice = new Map<string, number[]>();
+    for (const k of keys.values()) byDevice.set(k.act.device.id, [...(byDevice.get(k.act.device.id) ?? []), k.slot]);
+    streamDeck.logger.info(
+      `claimed ${slots.join(',')} — ${[...byDevice].map(([d, s]) => `${d}${streamDeck.devices.getDeviceById(d)?.isConnected ? '' : ' (offline)'}: ${s.sort((a, b) => a - b).join(',')}`).join(' | ')}`,
+    );
     writeFileSync(join(dir, 'claimed.tmp'), `${slots.join(',')}\n`);
     renameSync(join(dir, 'claimed.tmp'), join(dir, 'claimed'));
     writeFileSync(join(dir, 'rev.claim.tmp'), `${Date.now()}\n`);
@@ -159,7 +167,7 @@ class AgentDeckAction extends SingletonAction<Settings> {
   override async onKeyDown(ev: KeyDownEvent<Settings>): Promise<void> {
     const entry = keys.get(ev.action.id);
     if (!entry) return;
-    appendFileSync(join(ROOT, 'events.log'), `${new Date().toISOString()} press ${entry.slot}\n`);
+    appendFileSync(join(ROOT, 'events.log'), `${new Date().toISOString()} press ${entry.slot} device ${ev.action.device.id}\n`);
     if (!existsSync(CLI)) return;
     execFile(CLI, ['press', String(entry.slot)], { timeout: 15_000 }, (err) => {
       if (err) {
@@ -271,4 +279,9 @@ setInterval(() => {
   wasLive = live;
 }, 50);
 
-void streamDeck.connect();
+streamDeck.devices.onDeviceDidConnect(() => claimKeys());
+streamDeck.devices.onDeviceDidDisconnect(() => claimKeys());
+
+void streamDeck.connect().then(() => {
+  for (const d of streamDeck.devices) streamDeck.logger.info(`device ${d.id}: ${d.name} type=${d.type} connected=${d.isConnected} ${d.size?.columns}x${d.size?.rows}`);
+});
