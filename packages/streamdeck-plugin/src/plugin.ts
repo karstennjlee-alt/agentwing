@@ -138,19 +138,23 @@ setInterval(() => {
 // re-sends keys whose image changed). When the dance ends, sync redraws the still key.
 const NATIVE_DIR = join(ROOT, 'native');
 const ANIM_FILE = join(NATIVE_DIR, 'anim.json');
-type Anim = { fps?: number; until?: number; slots: Record<string, string[]> };
+type SlotAnim = { frames: string[]; fps: number; until: number | null };
+type Anim = { slots: Record<string, SlotAnim> };
 let anim: Anim = { slots: {} };
 let animMtime = 0;
-let animating = false;
 const frameCache = new Map<string, Buffer>();
+const shownFrame = new Map<string, number>(); // slot → frame index last written
+let wasLive = new Set<string>();
 
 function loadAnim(): void {
   try {
     const m = statSync(ANIM_FILE).mtimeMs;
     if (m === animMtime) return;
     animMtime = m;
-    anim = JSON.parse(readFileSync(ANIM_FILE, 'utf8')) as Anim;
+    const raw = JSON.parse(readFileSync(ANIM_FILE, 'utf8')) as { v?: number; slots?: Record<string, unknown> };
+    anim = raw.v === 2 && raw.slots ? (raw as Anim) : { slots: {} };
     frameCache.clear();
+    shownFrame.clear();
   } catch {
     anim = { slots: {} };
   }
@@ -169,28 +173,33 @@ const frame = (file: string): Buffer | null => {
   return b;
 };
 
+// Every 50 ms: write each live slot's current frame if it moved on, then bump `rev` once.
 setInterval(() => {
   loadAnim();
   const now = Date.now();
-  const live = !!anim.until && now < anim.until && Object.keys(anim.slots).length > 0;
-  if (!live) {
-    if (animating) {
-      animating = false;
-      execFile(CLI, ['sync'], { timeout: 10_000 }, () => undefined); // back to the still image
-    }
-    return;
-  }
-  animating = true;
-  const fps = anim.fps ?? 4;
-  for (const [nn, files] of Object.entries(anim.slots)) {
-    const bytes = frame(files[Math.floor((now * fps) / 1000) % files.length]!);
+  const live = new Set<string>();
+  let wrote = false;
+  for (const [nn, a] of Object.entries(anim.slots)) {
+    if (a.until !== null && now >= a.until) continue;
+    if (!a.frames.length) continue;
+    live.add(nn);
+    const i = Math.floor((now * a.fps) / 1000) % a.frames.length;
+    if (shownFrame.get(nn) === i) continue;
+    const bytes = frame(a.frames[i]!);
     if (!bytes) continue;
     const out = join(NATIVE_DIR, `key-${nn}.bmp`);
     writeFileSync(`${out}.anim.tmp`, bytes);
     renameSync(`${out}.anim.tmp`, out);
+    shownFrame.set(nn, i);
+    wrote = true;
   }
-  writeFileSync(`${NATIVE_DIR}/rev.anim.tmp`, `${now}\n`);
-  renameSync(`${NATIVE_DIR}/rev.anim.tmp`, join(NATIVE_DIR, 'rev'));
-}, 125);
+  if (wrote) {
+    writeFileSync(`${NATIVE_DIR}/rev.anim.tmp`, `${now}\n`);
+    renameSync(`${NATIVE_DIR}/rev.anim.tmp`, join(NATIVE_DIR, 'rev'));
+  }
+  // A timed animation (a dance) ended: redraw the still key.
+  if ([...wasLive].some((nn) => !live.has(nn))) execFile(CLI, ['sync'], { timeout: 10_000 }, () => undefined);
+  wasLive = live;
+}, 50);
 
 void streamDeck.connect();

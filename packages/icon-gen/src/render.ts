@@ -108,19 +108,45 @@ function shownAgent(deck: DeckConfig, state: DeckState, id: string): AgentConfig
   return { ...agent, cli: b.cli, mascot: mascot as AgentConfig['mascot'], label };
 }
 
-function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
+/** What the bottom of an agent key says. */
+export const AGENT_WORD: Record<AgentState, string> = {
+  offline: 'NEW',
+  idle: 'IDLE',
+  thinking: 'WORKING',
+  needs_approval: 'APPROVE',
+  done: 'DONE',
+};
+
+// Agent key layout (144-unit grid): title band on top, mascot in the middle, status below.
+const TITLE = { x0: 8, x1: 136, top: 8, bottom: 40, base: 31, size: 19 } as const;
+
+/** The full title an agent key shows: the session's title, else its folder; "Claude" when free. */
+export function agentTitle(deck: DeckConfig, state: DeckState, id: string): string {
+  const b = state.bindings[id];
+  const agent = deck.agents[id]!;
+  if (!b) return deck.clis[agent.cli]?.command === 'claude' ? 'Claude' : (deck.clis[agent.cli]?.command ?? agent.label);
+  return b.title ?? (b.cwd ? basename(b.cwd) || '/' : agent.label);
+}
+
+/**
+ * `title: 'static'` draws the title (shortened with … if long); 'none' leaves the band empty
+ * so a scrolling title can be laid over it frame by frame.
+ */
+function agentKey(deck: DeckConfig, state: DeckState, id: string, title: 'static' | 'none' = 'static'): string {
   const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
+  const bound = !!state.bindings[id];
   const { foreground: fg, muted } = deck.theme;
-  const dim = st === 'offline' ? ' opacity="0.35"' : '';
-  const dot =
-    st === 'offline'
-      ? `<circle cx="124" cy="20" r="7" fill="none" stroke="${muted}" stroke-width="2"/>`
-      : `<circle cx="124" cy="20" r="8" fill="${STATUS_COLOR[st]}"/>`;
   const active = state.active === id ? `<rect x="3" y="3" width="138" height="138" rx="20" fill="none" stroke="${agent.color}" stroke-width="4"/>` : '';
-  return `<g${dim}>${mascot(agent, st, 16, 26, 112, 72, isDancing(state, id) ? frameNow : null)}</g>
-${text(agent.badge, 21, 31, 24, muted, { weight: 'bold' })}${dot}
-${caption(agent.label, fg)}${active}`;
+  const full = agentTitle(deck, state, id);
+  let shown = full;
+  for (let n = full.length - 1; n > 1 && !titleFits(deck, shown); n--) shown = `${full.slice(0, n).trimEnd()}…`;
+  const head = title === 'static' ? text(shown, 72, TITLE.base, TITLE.size, bound ? fg : muted, { weight: 'bold' }) : '';
+  const word = bound ? AGENT_WORD[st] : '+ NEW';
+  const color = bound ? (st === 'idle' ? LABEL : STATUS_COLOR[st]) : muted;
+  const dim = bound ? '' : ' opacity="0.4"';
+  return `${head}<g${dim}>${mascot(agent, st, 26, 46, 92, 56, isDancing(state, id) ? frameNow : null)}</g>
+${text(word, 72, 129, 19, color, { weight: 'bold' })}${active}`;
 }
 
 const CHECK = 'M52 64 L66 78 L94 48';
@@ -182,7 +208,7 @@ export const DANCE_FPS = 4;
 export const isDancing = (state: DeckState, id: string, now = Date.now()): boolean =>
   !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
 
-export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame = 0): string {
+export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame = 0, title: 'static' | 'none' = 'static'): string {
   scale = size / KEY_SIZE;
   frameNow = frame;
   const { background: bg } = deck.theme;
@@ -192,7 +218,7 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = 
   let body = '';
   switch (key.type) {
     case 'agent':
-      body = agentKey(deck, state, key.agent);
+      body = agentKey(deck, state, key.agent, title);
       break;
     case 'preset':
       body = presetKey(deck, state, key);
@@ -252,36 +278,116 @@ function writeIfChanged(file: string, bytes: Uint8Array): boolean {
   return true;
 }
 
+export const MARQUEE_FPS = 10;
+const MARQUEE_STEP = 2; // native px per frame: 20 px/s
+const MARQUEE_GAP = 28; // native px between the end of the title and its next start
+
+/**
+ * A long title scrolls: frames of the native key with the title band sliding left, or null
+ * when the title fits. Built by drawing the key once without a title and the title once as a
+ * wide strip, then copying a moving window of the strip into the band for each frame.
+ */
+/** A title drawn once as a wide strip at native size, with its ink width. Cached. */
+const strips = new Map<string, { pixels: Uint8Array; width: number; height: number; ink: number }>();
+function titleStrip(title: string, fill: string, bgColor: string): { pixels: Uint8Array; width: number; height: number; ink: number } {
+  const k = `${title}\u0000${fill}\u0000${bgColor}`;
+  const hit = strips.get(k);
+  if (hit) return hit;
+  const s = NATIVE_SIZE / KEY_SIZE;
+  const bandH = TITLE.bottom - TITLE.top;
+  const wideU = Math.ceil(title.length * TITLE.size * 0.75) + 20;
+  const prev = scale;
+  scale = s;
+  const strip = rasterize(
+    svgDoc(wideU, bandH, bgColor, `<text x="0" y="${TITLE.base - TITLE.top}" font-family="${SANS}" font-weight="bold" font-size="${TITLE.size}" fill="${fill}">${esc(title)}</text>`, Math.round(wideU * s)),
+  );
+  scale = prev;
+  const bg = strip.pixels.subarray(0, 4);
+  let ink = 0;
+  for (let x = strip.width - 1; x >= 0 && !ink; x--) {
+    for (let y = 0; y < strip.height; y++) {
+      const i = (y * strip.width + x) * 4;
+      if (strip.pixels[i] !== bg[0] || strip.pixels[i + 1] !== bg[1] || strip.pixels[i + 2] !== bg[2]) {
+        ink = x + 1;
+        break;
+      }
+    }
+  }
+  const out = { pixels: strip.pixels, width: strip.width, height: strip.height, ink };
+  strips.set(k, out);
+  return out;
+}
+
+/** Does the title fit the band as is (measured at native size, where it matters)? */
+function titleFits(deck: DeckConfig, title: string): boolean {
+  const band = Math.round((TITLE.x1 - TITLE.x0) * (NATIVE_SIZE / KEY_SIZE));
+  return titleStrip(title, deck.theme.foreground, deck.theme.background).ink <= band;
+}
+
+function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): Uint8Array[] | null {
+  const title = agentTitle(deck, state, id);
+  if (titleFits(deck, title)) return null;
+  const s = NATIVE_SIZE / KEY_SIZE;
+  const base = rasterize(keySvg(deck, state, slot, NATIVE_SIZE, 0, 'none')).pixels;
+  const fill = state.bindings[id] ? deck.theme.foreground : deck.theme.muted;
+  const strip = titleStrip(title, fill, deck.theme.background);
+  const loop = strip.ink + MARQUEE_GAP;
+  const x0 = Math.round(TITLE.x0 * s);
+  const x1 = Math.round(TITLE.x1 * s);
+  const y0 = Math.round(TITLE.top * s);
+  const rows = Math.min(strip.height, NATIVE_SIZE - y0);
+  const frames: Uint8Array[] = [];
+  for (let off = 0; off < loop; off += MARQUEE_STEP) {
+    const px = Uint8Array.from(base);
+    for (let y = 0; y < rows; y++) {
+      for (let x = x0; x < x1; x++) {
+        const sx = (x - x0 + off) % loop;
+        if (sx >= strip.ink) continue;
+        const from = (y * strip.width + sx) * 4;
+        px.set(strip.pixels.subarray(from, from + 4), ((y0 + y) * NATIVE_SIZE + x) * 4);
+      }
+    }
+    frames.push(px);
+  }
+  return frames;
+}
+
 /** Render every key and the strip; returns how many files changed. */
 export function renderAll(deck: DeckConfig, state: DeckState): number {
   let changed = 0;
   let nativeChanged = false;
-  const anim: Record<string, string[]> = {};
+  const anim: Record<string, { frames: string[]; fps: number; until: number | null }> = {};
+  const frameFile = (slot: number, f: number): string => join(paths.native, 'anim', `key-${pad2(slot)}-${f}.bmp`);
   for (let slot = 1; slot <= 15; slot++) {
     // 144 px PNG for the Elgato app (fallback, and what the app's own UI shows) …
     if (writeIfChanged(join(paths.render, `key-${pad2(slot)}.png`), rasterize(keySvg(deck, state, slot)).png)) changed++;
-    const key = keyAt(deck, slot);
-    if (key.type === 'agent' && isDancing(state, key.agent)) {
-      // A dancing key: its frames go to native/anim; the plugin flips through them.
-      anim[pad2(slot)] = [0, 1, 2, 3].map((f) => {
-        const file = join(paths.native, 'anim', `key-${pad2(slot)}-${f}.bmp`);
-        writeIfChanged(file, rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
-        return file;
-      });
-      continue;
-    }
     // … and the 95 px native BMP DeckBridge puts on the key as is.
     const native = rasterize(keySvg(deck, state, slot, NATIVE_SIZE));
     if (writeIfChanged(join(paths.native, `key-${pad2(slot)}.bmp`), rgbaToBmp(native.pixels, NATIVE_SIZE, NATIVE_SIZE))) {
       changed++;
       nativeChanged = true;
     }
+    // Animated keys also get frames in native/anim; the plugin flips through them.
+    const key = keyAt(deck, slot);
+    if (key.type !== 'agent') continue;
+    if (isDancing(state, key.agent)) {
+      const frames = [0, 1, 2, 3].map((f) => {
+        writeIfChanged(frameFile(slot, f), rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
+        return frameFile(slot, f);
+      });
+      anim[pad2(slot)] = { frames, fps: DANCE_FPS, until: state.dancing!.until };
+      continue;
+    }
+    const scroll = marquee(deck, state, slot, key.agent);
+    if (scroll) {
+      const frames = scroll.map((px, f) => {
+        writeIfChanged(frameFile(slot, f), rgbaToBmp(px, NATIVE_SIZE, NATIVE_SIZE));
+        return frameFile(slot, f);
+      });
+      anim[pad2(slot)] = { frames, fps: MARQUEE_FPS, until: null };
+    }
   }
-  const dancing = Object.keys(anim).length > 0 && state.dancing;
-  writeIfChanged(
-    join(paths.native, 'anim.json'),
-    Buffer.from(JSON.stringify(dancing ? { fps: DANCE_FPS, until: state.dancing!.until, slots: anim } : { slots: {} })),
-  );
+  writeIfChanged(join(paths.native, 'anim.json'), Buffer.from(JSON.stringify({ v: 2, slots: anim })));
   if (nativeChanged) writeAtomic(join(paths.native, 'rev'), `${Date.now()}\n`);
   const strip = rasterize(stripSvg(deck, state));
   const zone = STRIP_W * STRIP_W * 4;
