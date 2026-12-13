@@ -40,8 +40,12 @@ const showOnly = (x: Session): boolean => x.host === 'desktop' || isEditorChat(x
  */
 export function rank(sessions: Session[]): Session[] {
   const term = sessions.filter((x) => !showOnly(x)).sort((a, b) => a.pid - b.pid);
-  const desk = sessions.filter(showOnly).sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0));
-  return [...term, ...desk];
+  const recent = (a: Session, b: Session) => (b.lastActive ?? 0) - (a.lastActive ?? 0);
+  // Editor chats (VS Code / Cursor panel) before the desktop app's: someone working in an
+  // editor wants that chat on the deck, and the desktop app keeps many background sessions.
+  const editor = sessions.filter((x) => showOnly(x) && x.host !== 'desktop').sort(recent);
+  const desk = sessions.filter((x) => showOnly(x) && x.host === 'desktop').sort(recent);
+  return [...term, ...editor, ...desk];
 }
 
 /** Apply discovered sessions to state; pure, for tests. */
