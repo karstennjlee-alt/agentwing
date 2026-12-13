@@ -22,6 +22,11 @@ import { appIcon, override, resolveIcon, simpleIcon } from './assets';
 import { SPRITES, spriteSize, spriteSvg } from './sprites';
 
 export const KEY_SIZE = 144;
+/** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
+export const NATIVE_SIZE = 95;
+
+/** Output px per design unit for the image being built (designs use a 144-unit grid). */
+let scale = 1;
 export const STRIP_W = 95;
 export const STRIP_H = 285;
 
@@ -46,8 +51,8 @@ const MONO = 'Menlo';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function svgDoc(w: number, h: number, bg: string, body: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+function svgDoc(w: number, h: number, bg: string, body: string, out = w): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${out}" height="${Math.round((h * out) / w)}" viewBox="0 0 ${w} ${h}">
 <defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter></defs>
 <rect width="${w}" height="${h}" fill="${bg}"/>${body}</svg>`;
 }
@@ -72,9 +77,12 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
   }
   const set = SPRITES[agent.mascot] ?? SPRITES.robot!;
   const sprite = state === 'needs_approval' ? set.alert : set.rest;
+  // Snap to whole output pixels: every sprite pixel becomes an exact block, at any size.
   const { w: cw, h: ch } = spriteSize(sprite);
-  const cell = Math.floor(Math.min(w / cw, h / ch));
-  return spriteSvg(sprite, x + Math.floor((w - cw * cell) / 2), y + Math.floor((h - ch * cell) / 2), cell, agent.color, '#1A1A1E');
+  const cell = Math.floor(Math.min((w * scale) / cw, (h * scale) / ch));
+  const ox = Math.round(x * scale + (w * scale - cw * cell) / 2);
+  const oy = Math.round(y * scale + (h * scale - ch * cell) / 2);
+  return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E')}</g>`;
 }
 
 function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
@@ -138,10 +146,11 @@ function iconKey(deck: DeckConfig, key: KeyConfig, image: string | null, vector:
   return `${art}${text(label, 72, 130, 16, muted)}`;
 }
 
-export function keySvg(deck: DeckConfig, state: DeckState, slot: number): string {
+export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE): string {
+  scale = size / KEY_SIZE;
   const { background: bg } = deck.theme;
   const whole = override(`key-${pad2(slot)}`);
-  if (whole) return svgDoc(KEY_SIZE, KEY_SIZE, bg, `<image href="${whole}" width="144" height="144"/>`);
+  if (whole) return svgDoc(KEY_SIZE, KEY_SIZE, bg, `<image href="${whole}" width="144" height="144"/>`, size);
   const key = keyAt(deck, slot);
   let body = '';
   switch (key.type) {
@@ -170,7 +179,7 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number): string
     case 'empty':
       break;
   }
-  return svgDoc(KEY_SIZE, KEY_SIZE, bg, body);
+  return svgDoc(KEY_SIZE, KEY_SIZE, bg, body, size);
 }
 
 /** C1 / C2 for Claude agents, CX for Codex, G1 for Gemini; otherwise the badge. */
@@ -181,6 +190,7 @@ export function sessionTag(agent: AgentConfig): string {
 }
 
 export function stripSvg(deck: DeckConfig, state: DeckState): string {
+  scale = 1;
   const { background: bg, muted } = deck.theme;
   const id = state.active && deck.agents[state.active] ? state.active : null;
   if (!id) {
@@ -208,9 +218,18 @@ function writeIfChanged(file: string, bytes: Uint8Array): boolean {
 /** Render every key and the strip; returns how many files changed. */
 export function renderAll(deck: DeckConfig, state: DeckState): number {
   let changed = 0;
+  let nativeChanged = false;
   for (let slot = 1; slot <= 15; slot++) {
+    // 144 px PNG for the Elgato app (fallback, and what the app's own UI shows) …
     if (writeIfChanged(join(paths.render, `key-${pad2(slot)}.png`), rasterize(keySvg(deck, state, slot)).png)) changed++;
+    // … and the 95 px native BMP DeckBridge puts on the key as is.
+    const native = rasterize(keySvg(deck, state, slot, NATIVE_SIZE));
+    if (writeIfChanged(join(paths.native, `key-${pad2(slot)}.bmp`), rgbaToBmp(native.pixels, NATIVE_SIZE, NATIVE_SIZE))) {
+      changed++;
+      nativeChanged = true;
+    }
   }
+  if (nativeChanged) writeAtomic(join(paths.native, 'rev'), `${Date.now()}\n`);
   const strip = rasterize(stripSvg(deck, state));
   const zone = STRIP_W * STRIP_W * 4;
   for (let i = 0; i < 3; i++) {

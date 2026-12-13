@@ -9,6 +9,8 @@ export const paths = {
   state: join(ROOT, 'state.json'),
   render: join(ROOT, 'render'),
   strip: join(ROOT, 'strip'),
+  /** 95×95 key BMPs DeckBridge shows at the panel's native size (DECKBRIDGE_NATIVE_KEY_DIR). */
+  native: join(ROOT, 'native'),
   cache: join(ROOT, 'cache'),
   /** User drop-in art: key-NN.(png|svg) overrides a whole key; <name>.(png|svg) is an icon. */
   customIcons: join(ROOT, 'custom-icons'),
