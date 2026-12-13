@@ -406,8 +406,10 @@ function fedora(kit: Kit, sq: boolean, tilt = 0): Prop {
 function shades(kit: Kit, sq: boolean, drop = 0, glint = true): Prop {
   const row = kit.eyes.row + (sq ? 1 : 0) - drop;
   const rows = kit.eyes.h > 1 ? ['GGGGGGG', 'GGG.GGG'] : ['GGGGGGG', '.G...G.'];
-  if (glint) rows[0] = 'GWGGGWG';
-  return { rows, palette: { G: INK, W: WHITE }, x: 3, y: row };
+  // The shine sits in each lens's outer corner, soft blue: a white pixel mid-lens read as a
+  // pupil (an eye with a white centre) rather than as a reflection.
+  if (glint) rows[0] = 'WGGGWGG';
+  return { rows, palette: { G: INK, W: '#9FD8FF' }, x: 3, y: row };
 }
 
 /** A striped party hat with a pom-pom. */
