@@ -22,6 +22,7 @@
   <label class="row" data-for="send"><span></span><input type="checkbox" id="enter" checked />Run it (press Enter)</label>
   <label class="row" data-for="send"><span></span><input type="checkbox" id="confirm" />Press twice to send</label>
   <label class="row" data-for="app"><span>App name</span><input type="text" id="app" placeholder="Visual Studio Code" maxlength="80" /></label>
+  <label class="row" data-for="app"><span></span><input type="checkbox" id="show_label" />Show name under the icon</label>
   <label class="row" data-for="app url"><span id="urlLabel">Website</span><input type="text" id="url" placeholder="https://" maxlength="300" /></label>
   <label class="row" data-for="shortcut"><span>Shortcut</span><input type="text" id="shortcut" placeholder="Shortcuts name" maxlength="80" /></label>
   <label class="row" data-for="send app url shortcut approve esc"><span>Label</span><input type="text" id="label" placeholder="optional" maxlength="16" /></label>
@@ -41,6 +42,7 @@
     const v = (id) => document.getElementById(id);
     for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (!v(id).closest('[hidden]')) settings[id] = v(id).value;
     if (!v('enter').closest('[hidden]')) { settings.enter = v('enter').checked; settings.confirm = v('confirm').checked; }
+    if (!v('show_label').closest('[hidden]')) settings.show_label = v('show_label').checked;
     ws.send(JSON.stringify({ event: 'setSettings', context: ctx, payload: settings }));
   }
   // Called by the Stream Deck app.
@@ -55,6 +57,7 @@
     for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (typeof settings[id] === 'string') document.getElementById(id).value = settings[id];
     if (typeof settings.enter === 'boolean') document.getElementById('enter').checked = settings.enter;
     if (typeof settings.confirm === 'boolean') document.getElementById('confirm').checked = settings.confirm;
+    if (typeof settings.show_label === 'boolean') document.getElementById('show_label').checked = settings.show_label;
     ws = new WebSocket('ws://127.0.0.1:' + port);
     ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid }));
     let t;

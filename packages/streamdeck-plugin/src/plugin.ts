@@ -75,13 +75,16 @@ const ACTIONS: Record<string, ToKey> = {
     str(s.text)
       ? withLabel({ type: 'send', text: str(s.text), ...(s.enter === false ? { enter: false } : {}), ...(s.confirm === true ? { confirm: true } : {}) }, s)
       : null,
-  'com.agentdeck.app': (s) => (str(s.app) ? withLabel({ type: 'open_app', app: str(s.app), ...(str(s.url) ? { url: str(s.url) } : {}) }, s) : null),
+  'com.agentdeck.app': (s) =>
+    str(s.app)
+      ? withLabel({ type: 'open_app', app: str(s.app), ...(str(s.url) ? { url: str(s.url) } : {}), ...(typeof s.show_label === 'boolean' ? { show_label: s.show_label } : {}) }, s)
+      : null,
   'com.agentdeck.url': (s) => (/^https?:\/\/\S+$/.test(str(s.url)) ? withLabel({ type: 'open_url', url: str(s.url) }, s) : null),
   'com.agentdeck.shortcut': (s) => (str(s.shortcut) ? withLabel({ type: 'shortcut', shortcut: str(s.shortcut) }, s) : null),
 };
 
 /** Every visible AgentDeck key, whichever action it is: id → its key and slot. */
-const keys = new Map<string, { act: KeyAction<Settings>; slot: number }>();
+const keys = new Map<string, { act: KeyAction<Settings>; slot: number; key?: Record<string, unknown> | null }>();
 const shown = new Map<string, string>();
 
 async function paint(id: string): Promise<void> {
@@ -116,6 +119,17 @@ function claimKeys(): void {
     streamDeck.logger.info(
       `claimed ${slots.join(',')} — ${[...byDevice].map(([d, s]) => `${d}${streamDeck.devices.getDeviceById(d)?.isConnected ? '' : ' (offline)'}: ${s.sort((a, b) => a - b).join(',')}`).join(' | ')}`,
     );
+    // The keys this page sets (pages: each page's AgentDeck keys carry their own settings,
+    // standing in for deck.yaml's keys at those slots while the page is shown).
+    const page: Record<string, Record<string, unknown>> = {};
+    for (const k of live) if (k.key) page[String(k.slot)] = k.key;
+    const pageJson = `${JSON.stringify(page, null, 2)}\n`;
+    const pageFile = join(ROOT, 'page-keys.json');
+    if (!existsSync(pageFile) || readFileSync(pageFile, 'utf8') !== pageJson) {
+      writeFileSync(`${pageFile}.tmp`, pageJson);
+      renameSync(`${pageFile}.tmp`, pageFile);
+      if (existsSync(CLI)) execFile(CLI, ['render'], { timeout: 15_000 }, () => undefined);
+    }
     writeFileSync(join(dir, 'claimed.tmp'), `${slots.join(',')}\n`);
     renameSync(join(dir, 'claimed.tmp'), join(dir, 'claimed'));
     writeFileSync(join(dir, 'rev.claim.tmp'), `${Date.now()}\n`);
@@ -146,17 +160,29 @@ class AgentDeckAction extends SingletonAction<Settings> {
     if (!ev.action.isKey()) return;
     const slot = slotOf(ev.action, ev.payload.settings);
     if (slot === null) return;
-    keys.set(ev.action.id, { act: ev.action, slot });
+    keys.set(ev.action.id, { act: ev.action, slot, key: this.pageKey(ev.action, slot, ev.payload.settings) });
     claimKeys();
     shown.delete(ev.action.id);
     await ev.action.setTitle('');
     await paint(ev.action.id);
-    applyKey(ev.action, slot, this.toKey(ev.payload.settings));
   }
 
   override onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): void {
     const entry = keys.get(ev.action.id);
-    if (entry) applyKey(entry.act, entry.slot, this.toKey(ev.payload.settings));
+    if (!entry) return;
+    entry.key = this.pageKey(entry.act, entry.slot, ev.payload.settings);
+    claimKeys();
+  }
+
+  /** The key this action sets on its page. A Claude Session key instead takes an agent in
+   *  deck.yaml (agents live there), and From deck.yaml sets nothing: both return null. */
+  private pageKey(act: KeyAction<Settings>, slot: number, settings: Settings): Record<string, unknown> | null {
+    const key = this.toKey(settings);
+    if (key?.type === 'session') {
+      applyKey(act, slot, key);
+      return null;
+    }
+    return key;
   }
 
   override onWillDisappear(ev: WillDisappearEvent<Settings>): void {
@@ -244,6 +270,26 @@ setInterval(() => {
     if (err) streamDeck.logger.warn(`sync: ${err.message}`);
   });
 }, SYNC_MS);
+
+// App keys' green dots: watch which apps are running twice a second (one cheap ps) and
+// re-render only when that set changes, instead of waiting for the 3 s session sync.
+let appsSeen = '';
+let appsBusy = false;
+setInterval(() => {
+  if (appsBusy || !existsSync(CLI)) return;
+  appsBusy = true;
+  execFile('/bin/ps', ['-axo', 'comm='], { maxBuffer: 16 << 20 }, (err, out) => {
+    const apps = err ? appsSeen : [...new Set(out.match(/[^/\n]+\.app(?=\/Contents\/MacOS\/)/g) ?? [])].sort().join('\n');
+    if (apps === appsSeen) {
+      appsBusy = false;
+      return;
+    }
+    appsSeen = apps;
+    execFile(CLI, ['running'], { timeout: 10_000 }, () => {
+      appsBusy = false;
+    });
+  });
+}, 500);
 
 // Dancing mascots: the renderer leaves each frame in native/anim and lists them in
 // native/anim.json; this flips the key's native image through them (DeckBridge only

@@ -31,6 +31,8 @@ const common = {
   label: z.string().max(16).optional(),
   icon: z.string().max(200).optional(),
   style: z.enum(['color', 'monochrome']).optional(),
+  /** App keys: show the label under the icon (default: from theme.app_style). */
+  show_label: z.boolean().optional(),
 };
 
 export const keySchema = z.discriminatedUnion('type', [
@@ -92,9 +94,11 @@ export const deckSchema = z
       /** Command keys (/compact …). */
       command_font: z.enum(FONTS).default('menlo'),
       /** App keys: classic (icon + label), big (larger icon), icon (icon only), logo (flat brand logo). */
-      app_style: z.enum(['classic', 'big', 'icon', 'logo']).default('big'),
+      app_style: z.enum(['classic', 'big', 'icon', 'logo']).default('icon'),
       /** How the mascots dance (`agentdeck dance`): the Haidilao dance (科目三), or the original bounce. */
       dance: z.enum(['haidilao', 'classic']).default('haidilao'),
+      /** Tempo of the Haidilao dance in beats per minute: every step lands on a beat. */
+      dance_bpm: z.number().min(60).max(200).default(132),
     }),
     terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
     /** How an agent key starts a new session: a plain terminal tab, or inside tmux. */
@@ -103,6 +107,10 @@ export const deckSchema = z
     desktop_sessions: z.boolean().default(false),
     agents: z.record(agentId, agentSchema),
     clis: z.record(z.string(), cliSchema),
+    /** Side strip: the active session (mascot, title, status), or its context window as one bar. */
+    strip: z.enum(['session', 'context']).default('context'),
+    /** Context window size for the strip's context bar (default: 200k, 1M once past it). */
+    context_window: z.number().int().min(10_000).max(10_000_000).optional(),
     keys: z.record(z.string().regex(/^([1-9]|1[0-5])$/, 'slots are 1–15'), keySchema),
   })
   .superRefine((deck, ctx) => {
@@ -127,7 +135,25 @@ export function parseDeck(source: string): DeckConfig {
 }
 
 export function loadDeck(file = paths.deck): DeckConfig {
-  return parseDeck(readFileSync(file, 'utf8'));
+  const deck = parseDeck(readFileSync(file, 'utf8'));
+  if (file === paths.deck) Object.assign(deck.keys, pageKeys());
+  return deck;
+}
+
+/** The Stream Deck app's keys on the page shown (see paths.pageKeys); invalid ones skipped. */
+export function pageKeys(): Record<string, KeyConfig> {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(readFileSync(paths.pageKeys, 'utf8')) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+  const out: Record<string, KeyConfig> = {};
+  for (const [slot, key] of Object.entries(raw)) {
+    const r = keySchema.safeParse(key);
+    if (/^([1-9]|1[0-5])$/.test(slot) && r.success) out[slot] = r.data;
+  }
+  return out;
 }
 
 export function keyAt(deck: DeckConfig, slot: number): KeyConfig {

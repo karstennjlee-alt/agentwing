@@ -174,11 +174,12 @@ export function spriteSvg(sprite: Sprite, x: number, y: number, cell: number, bo
 
 export const spriteSize = (s: Sprite): { w: number; h: number } => ({ w: s[0]!.length, h: s.length });
 
-/** One dance frame: a sprite and a nudge, in sprite pixels. */
+/** One dance frame: a sprite, a nudge in sprite pixels (halves allowed), and its place in the beat. */
 export interface DanceFrame {
   sprite: Sprite;
   dx: number;
   dy: number;
+  beat?: 'pop' | 'down' | 'up';
 }
 
 const mirror = (s: Sprite): Sprite => s.map((row) => [...row].reverse().join(''));
@@ -208,246 +209,312 @@ const CRAB_SQUAT: Sprite = [
 
 /** Which dance the mascots do: the Haidilao dance (科目三, the default) or the original bounce. */
 export type DanceStyle = 'haidilao' | 'classic';
-/** Frames per second for each dance (the plugin flips through the frames at this rate). */
-export const DANCE_STYLE_FPS: Record<DanceStyle, number> = { haidilao: 8, classic: 4 };
+/** The classic bounce's own rate, in frames per second. */
+export const CLASSIC_FPS = 4;
+/** Haidilao frames per beat: one on the beat (down), one on the off-beat (up). */
+export const FRAMES_PER_BEAT = 2;
+/** Frames per second for a dance: the Haidilao dance follows the tempo, the classic keeps its own. */
+export const danceFps = (style: DanceStyle, bpm = 132): number => (style === 'haidilao' ? (bpm * FRAMES_PER_BEAT) / 60 : CLASSIC_FPS);
 
-// The Haidilao dance (科目三): hips sway side to side with a bounce on every other beat, one
-// claw circles up and over the head while the other swings low, feet step out and in.
-// Each crab has four poses for the sway to its left (A: one claw up high and the other low,
-// B: the high claw arcs over the head in a dip, C: claws swap, D: the other claw arcs over
-// in a dip); the sway back is the mirror image, so the loop is eight frames.
-type Poses = readonly [Sprite, Sprite, Sprite, Sprite];
+// The Haidilao dance (科目三), two bars of 4/4 in sixteen frames, two frames a beat:
+// on every beat the crab sinks (body squashed a row, knees in) with its hips swayed to one
+// side, on every off-beat it rises (full height, legs straight, a small lift) through the
+// middle. Each bar opens with a "pop": a deep squat with both claws flung up.
+//   Bar 1, the big swing: one claw flicks up beside the head while the other swings low,
+//          swapping sides every beat (A), rolling past each other on the off-beat (B).
+//   Bar 2, the head circle: both claws up around the head, one over the top and one at the
+//          side (C), trading places on the off-beat (D), so the hands roll round the head.
+// Poses A–D are drawn swayed to the crab's left (the viewer's left); the mirror sways right.
+type Poses = { pop: Sprite; swing: Sprite; roll: Sprite; circle: Sprite; trade: Sprite };
 const HAIDILAO: Record<string, Poses> = {
-  crab: [
-    [
-      '...........XX',
-      '...XXXXXXX.XX',
-      '..XXXXXXXXXX.',
+  crab: {
+    pop: [
+      'XX.........XX',
+      '.X.XXXXXXX.X.',
       '..XXEXXXEXX..',
-      'XXXXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '.X..X...X..X.',
+    ],
+    swing: [
+      '...........XX',
+      '...XXXXXXX.X.',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
       'XXXXXXXXXXX..',
-      '..XXXXXXXXX..',
-      '..X.X...X..X.',
+      'X.XXXXXXXXX..',
+      '...X.X.X.X...',
     ],
-    [
-      '........XX...',
-      '........XX...',
-      '..........X..',
-      '...XXXXXXXX..',
-      'XXXXEXXXEXX..',
-      'XXXXEXXXEXX..',
+    roll: [
+      '...XXXXXXX...',
+      '..XXXXXXXXX.X',
+      '..XXEXXXEXXXX',
+      '..XXEXXXEXX..',
+      'XXXXXXXXXXX..',
+      'X.XXXXXXXXX..',
       '..XXXXXXXXX..',
-      '.XX.X...X.XX.',
+      '..X.X...X.X..',
     ],
-    [
-      'XX...........',
+    circle: [
+      '..........XX.',
+      'XX.XXXXXXX.X.',
+      '.XXXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '...X.X.X.X...',
+    ],
+    trade: [
       'XX.XXXXXXX...',
-      '.XXXXXXXXXX..',
+      '.XXXXXXXXXX.X',
       '..XXEXXXEXXXX',
-      '..XXEXXXEXXXX',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
       '..XXXXXXXXX..',
       '..XXXXXXXXX..',
       '..X.X...X.X..',
     ],
-    [
-      '...XX........',
-      '...XX........',
-      '..X..........',
-      '..XXXXXXXX...',
+  },
+  'crab-alt': {
+    pop: [
+      'X.X.......X.X',
+      'XXX.......XXX',
+      '.X.........X.',
+      '.X.XXXXXXX.X.',
       '..XXEXXXEXX..',
       '..XXEXXXEXX..',
-      '..XXXXXXXXXXX',
-      '.XX.X...X..XX',
+      '..XXXXXXXXX..',
+      '.X..X...X..X.',
     ],
-  ],
-  'crab-alt': [
-    [
+    swing: [
+      '..........X.X',
+      '..........XXX',
+      '...........X.',
+      '...XXXXXXX.X.',
+      'X.XXEXXXEXX..',
+      'XXXXEXXXEXX..',
+      'X.XXXXXXXXX..',
+      '...X.X.X.X...',
+    ],
+    roll: [
       '..........X.X',
       '..........XXX',
       '...XXXXXXX.X.',
       '..XXEXXXEXX..',
-      'X.XXEXXXEXXX.',
+      'X.XXEXXXEXX..',
       'XXXXXXXXXXX..',
       '.X.XXXXXXX...',
-      '..X.X..X.X...',
-    ],
-    [
-      '......X.X....',
-      '......XXX....',
-      '........XXX..',
-      'X.XXXXXXXXX..',
-      'XXXXEXXXEXX..',
-      '.XXXEXXXEXXX.',
-      '..XXXXXXXXX..',
-      '..X.X...X.X..',
-    ],
-    [
-      'X.X..........',
-      'XXX..........',
-      '.X.XXXXXXX...',
-      '..XXEXXXEXX..',
-      '.XXXEXXXEXX.X',
-      '..XXXXXXXXXXX',
-      '...XXXXXXX.X.',
       '...X.X.X.X...',
     ],
-    [
-      '....X.X......',
-      '....XXX......',
-      '..XXX........',
-      '..XXXXXXXXX.X',
-      '..XXEXXXEXXXX',
-      '.XXXEXXXEXXX.',
+    circle: [
+      '.......X.X...',
+      'X.X....XXX...',
+      'XXX.....X....',
+      '.X.XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
       '..XXXXXXXXX..',
-      '..X.X...X.X..',
+      '...X.X.X.X...',
     ],
-  ],
-  'crab-stalk': [
-    [
+    trade: [
+      'X.X..........',
+      'XXX..........',
+      '.X.XXXXXXX.X.',
+      '..XXEXXXEXXXX',
+      '..XXEXXXEXX.X',
+      '..XXXXXXXXX..',
+      '...XXXXXXX...',
+      '...X.X.X.X...',
+    ],
+  },
+  // The eyestalks stay up in every pose: the claws keep to the outer columns.
+  'crab-stalk': {
+    pop: [
+      'X...........X',
+      'X.XX.....XX.X',
+      'X..X.....X..X',
+      'XXXXXXXXXXXXX',
+      '..XXEXXXEXX..',
+      '..XXXXXXXXX..',
+      '...XXXXXXX...',
+      '.X..X...X..X.',
+    ],
+    swing: [
+      '............X',
       '..XX.....XX.X',
       '...X.....X..X',
       '..XXXXXXXXXXX',
       '..XXEXXXEXX..',
-      '.XXXXXXXXXX..',
-      'XX.XXXXXXX...',
+      'XXXXXXXXXXX..',
       'X..XXXXXXX...',
-      '..X.X...X..X.',
+      '...X.X.X.X...',
     ],
-    [
-      '......X.X....',
-      '......XXX....',
+    roll: [
       '..XX.....XX..',
-      '..XXXXXXXXX..',
-      'X.XXEXXXEXX..',
-      'XXXXXXXXXXX..',
-      '..XXXXXXXXX..',
-      '.XX.X...X.XX.',
-    ],
-    [
-      'X.XX.....XX..',
-      'X..X.....X...',
-      'XXXXXXXXXXX..',
-      '..XXEXXXEXX.X',
+      '...X.....X..X',
       '..XXXXXXXXXXX',
-      '..XXXXXXXXX..',
-      '...XXXXXXX...',
-      '..X.X...X.X..',
-    ],
-    [
-      '....X.X......',
-      '....XXX......',
-      '..XX.....XX..',
-      '..XXXXXXXXX..',
       '..XXEXXXEXX..',
-      '..XXXXXXXXX..',
-      '..XXXXXXXXX.X',
-      '.XX.X...X..XX',
-    ],
-  ],
-  'crab-fists': [
-    [
-      '...........XX',
-      '...XXXXXXX.XX',
-      '..XXEXXXEXX..',
-      '.XXXEXXXEXXX.',
-      '..XXXXXXXXX..',
-      '...XXXXXXX...',
-      'XX.XXXXXXX...',
-      'XX..X...X..X.',
-    ],
-    [
-      '........XX...',
-      '........XX...',
-      '.............',
-      'XX.XXXXXXX...',
-      'XX.XEXXXEXX..',
-      '.XXXEXXXEXXX.',
-      '..XXXXXXXXX..',
-      '.XX.X...X.XX.',
-    ],
-    [
-      'XX...........',
-      'XX.XXXXXXX...',
-      '..XXEXXXEXX..',
-      '.XXXEXXXEXXX.',
-      '..XXXXXXXX.XX',
-      '...XXXXXXX.XX',
-      '...XXXXXXX...',
-      '..X.X...X.X..',
-    ],
-    [
-      '...XX........',
-      '...XX........',
-      '.............',
-      '...XXXXXXX...',
-      '..XXEXXXEXX..',
-      '.XXXEXXXEXXX.',
-      '...XXXXXXX.XX',
-      '.XX.X...X..XX',
-    ],
-  ],
-  'crab-round': [
-    [
-      '............X',
-      '....XXXXX..X.',
-      '..XXXXXXXXXX.',
-      '.XXXEEXEEXX..',
-      'XXXXEEXEEXX..',
+      'XXXXXXXXXXX..',
       'X.XXXXXXXXX..',
       '...XXXXXXX...',
-      '..X.X..X..X..',
+      '..X.X...X.X..',
     ],
-    [
-      '......XX.....',
-      '........X.X..',
-      '....XXXXX..X.',
-      '..XXXXXXXXXX.',
-      'XXXXEEXEEXX..',
-      '.XXXEEXEEXX..',
+    circle: [
+      '............X',
+      'X.XX.....XX.X',
+      'X..X.....X.X.',
+      'XXXXXXXXXXX..',
+      '..XXEXXXEXX..',
       '..XXXXXXXXX..',
-      '.X.X.X.X.X.X.',
-    ],
-    [
-      'X............',
-      '.X..XXXXX....',
-      '.XXXXXXXXXX..',
-      '..XXEEXEEXXX.',
-      '..XXEEXEEXXXX',
-      '..XXXXXXXXX.X',
       '...XXXXXXX...',
       '...X.X.X.X...',
     ],
-    [
-      '.....XX......',
-      '..X.X........',
-      '.X..XXXXX....',
-      '.XXXXXXXXXX..',
-      '..XXEEXEEXXXX',
-      '..XXEEXEEXXX.',
+    trade: [
+      'X.XX.....XX..',
+      'X..X.....X...',
+      'XXXXXXXXXXX.X',
+      '..XXEXXXEXXXX',
       '..XXXXXXXXX..',
-      '.X.X.X.X.X.X.',
+      '..XXXXXXXXX..',
+      '...XXXXXXX...',
+      '..X.X...X.X..',
     ],
-  ],
+  },
+  'crab-fists': {
+    pop: [
+      'XX.........XX',
+      'XX.........XX',
+      '..XXXXXXXXX..',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '...XXXXXXX...',
+      '...XXXXXXX...',
+      '.X..X...X..X.',
+    ],
+    swing: [
+      '...........XX',
+      '...........XX',
+      '...XXXXXXXX..',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      'XX.XXXXXXX...',
+      'XX.XXXXXXX...',
+      '...X.X.X.X...',
+    ],
+    roll: [
+      '...........XX',
+      '...XXXXXXX.XX',
+      '..XXEXXXEXX..',
+      '.XXXEXXXEXX..',
+      'XX.XXXXXXX...',
+      'XX.XXXXXXX...',
+      '...XXXXXXX...',
+      '..X.X...X.X..',
+    ],
+    circle: [
+      '..........XX.',
+      'XX........XX.',
+      'XX.XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '...XXXXXXX...',
+      '...XXXXXXX...',
+      '...X.X.X.X...',
+    ],
+    trade: [
+      'XX...........',
+      'XX.XXXXXXX...',
+      '..XXEXXXEXX..',
+      '..XXEXXXEXX..',
+      '...XXXXXXX.XX',
+      '...XXXXXXX.XX',
+      '...XXXXXXX...',
+      '..X.X...X.X..',
+    ],
+  },
+  // The round crab is a row shorter, so it really does sink a row on the beat.
+  'crab-round': {
+    pop: [
+      'X...........X',
+      '.X..XXXXX..X.',
+      '..XXXXXXXXX..',
+      '.XXXEEXEEXXX.',
+      '.XXXEEXEEXXX.',
+      '.XXXXXXXXXXX.',
+      '..XXXXXXXXX..',
+      '..X.X...X.X..',
+    ],
+    swing: [
+      '............X',
+      '....XXXXX..X.',
+      '..XXXXXXXXX..',
+      '.XXXEEXEEXXX.',
+      '.XXXEEXEEXXX.',
+      '.XXXXXXXXXXX.',
+      'X.XXXXXXXXX..',
+      '....XX.XX....',
+    ],
+    roll: [
+      '....XXXXX....',
+      '..XXXXXXXXX.X',
+      '.XXXEEXEEXXX.',
+      '.XXXEEXEEXXX.',
+      'XXXXXXXXXXXX.',
+      '..XXXXXXXXX..',
+      '...X.X.X.X...',
+      '.............',
+    ],
+    circle: [
+      '...........X.',
+      '....XXXXX.X..',
+      'X.XXXXXXXXX..',
+      'XXXXEEXEEXXX.',
+      '.XXXEEXEEXXX.',
+      '.XXXXXXXXXXX.',
+      '..XXXXXXXXX..',
+      '....XX.XX....',
+    ],
+    trade: [
+      'X...XXXXX....',
+      '.XXXXXXXXXX.X',
+      '.XXXEEXEEXXXX',
+      '.XXXEEXEEXXX.',
+      '.XXXXXXXXXXX.',
+      '..XXXXXXXXX..',
+      '...X.X.X.X...',
+      '.............',
+    ],
+  },
 };
-// Sway and bounce for poses A–D (the mirrored half sways the other way).
-const HAIDILAO_STEPS = [
-  { dx: -1, dy: 0 },
-  { dx: -1, dy: 0 },
-  { dx: 0, dy: -1 },
-  { dx: 0, dy: 0 },
-] as const;
+
+/** Where a dance frame falls in the music: the bar's downbeat, another beat, or an off-beat. */
+export type Beat = 'pop' | 'down' | 'up';
+type Step = { pose: keyof Poses; flip: boolean; dx: number; dy: number; beat: Beat };
+// Two bars. The sway alternates left/right on the beats and passes the middle on the
+// off-beats, which lift half a sprite pixel.
+const DOWN = (pose: keyof Poses, flip: boolean): Step => ({ pose, flip, dx: flip ? 1 : -1, dy: 0, beat: 'down' });
+const UP = (pose: keyof Poses, flip: boolean): Step => ({ pose, flip, dx: 0, dy: -0.5, beat: 'up' });
+const POP: Step = { pose: 'pop', flip: false, dx: 0, dy: 0, beat: 'pop' };
+const HAIDILAO_STEPS: readonly Step[] = [
+  POP, UP('roll', false), DOWN('swing', true), UP('roll', true), DOWN('swing', false), UP('roll', false), DOWN('swing', true), UP('roll', true),
+  POP, UP('trade', false), DOWN('circle', true), UP('trade', true), DOWN('circle', false), UP('trade', false), DOWN('circle', true), UP('trade', true),
+];
 
 /** The frames of a mascot's dance; every mascot in one style has the same number of frames. */
 export function danceFrames(name: string, style: DanceStyle = 'haidilao'): DanceFrame[] {
   const set = SPRITES[name] ?? SPRITES.robot!;
+  if (style === 'classic') return classicFrames(name, set);
   const poses = HAIDILAO[name];
-  if (style === 'haidilao' && poses) {
-    const half = poses.map((sprite, i) => ({ sprite, ...HAIDILAO_STEPS[i]! }));
-    return [...half, ...half.map((f) => ({ sprite: mirror(f.sprite), dx: -f.dx, dy: f.dy }))];
+  if (poses) {
+    return HAIDILAO_STEPS.map(({ pose, flip, dx, dy, beat }) => ({ sprite: flip ? mirror(poses[pose]) : poses[pose], dx, dy, beat }));
   }
-  const classic = classicFrames(name, set);
-  // Mascots without Haidilao poses keep the bounce, each frame held twice at the faster rate.
-  return style === 'haidilao' ? classic.flatMap((f) => [f, f]) : classic;
+  // Mascots without Haidilao poses bob to the same beat: down and swayed on the beat,
+  // up in the alert pose on the off-beat.
+  return HAIDILAO_STEPS.map(({ dx, dy, beat }) => ({ sprite: beat === 'up' ? set.alert : set.rest, dx, dy, beat }));
 }
 
 /** The original four-frame dance. */

@@ -20,7 +20,7 @@ import {
 } from '@agentdeck/core';
 import { rgbaToBmp } from './bmp';
 import { appIcon, override, resolveIcon, simpleIcon } from './assets';
-import { DANCE_STYLE_FPS, danceFrames, type DanceStyle, SPRITES, spriteSize, spriteSvg } from './sprites';
+import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
 
 export const KEY_SIZE = 144;
 /** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
@@ -121,9 +121,71 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
   // (Sized from the resting pose, so dance frames keep the same pixel size.)
   const { w: cw, h: ch } = spriteSize(set.rest);
   const cell = Math.floor(Math.min((w * scale) / cw, (h * scale) / ch));
-  const ox = Math.round(x * scale + (w * scale - cw * cell) / 2) + (step?.dx ?? 0) * cell;
-  const oy = Math.round(y * scale + (h * scale - ch * cell) / 2) + (step?.dy ?? 0) * cell;
-  return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E')}</g>`;
+  const box = { x: Math.round(x * scale + (w * scale - cw * cell) / 2), y: Math.round(y * scale + (h * scale - ch * cell) / 2), w: cw * cell, h: ch * cell, cell };
+  const ox = box.x + Math.round((step?.dx ?? 0) * cell);
+  const oy = box.y + Math.round((step?.dy ?? 0) * cell);
+  const art = spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E');
+  const fx = step ? danceFx(step, frame! % dance!.length, dance!.length, box, ox, oy, agent.color) : { under: '', over: '' };
+  return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${fx.under}${art}${fx.over}</g>`;
+}
+
+// While a mascot dances: a soft shadow on the floor, music notes floating up beside it and a
+// sparkle on each bar's downbeat. All in output pixels on a grid of half sprite pixels, inside
+// the band between the title (y 44) and the status word (y 106).
+const SHADOW = '#8A8A92';
+const SPARKLE = '#FFF6D5';
+const NOTE: Sprite = ['.XX.', '.X.X', '.X..', 'XX..', 'XX..'];
+const STAR: Sprite = ['.X.', 'XXX', '.X.'];
+const TWINKLE: Sprite = ['X.X', '...', 'X.X'];
+/** How a floating note fades over its eight frames. */
+const NOTE_FADE = [0.45, 0.85, 1, 1, 0.95, 0.8, 0.55, 0.3];
+
+function pixels(s: Sprite, x: number, y: number, p: number, fill: string, opacity = 1): string {
+  const out = spriteSvg(s, x, y, p, fill, fill);
+  return opacity < 1 ? `<g opacity="${opacity}">${out}</g>` : out;
+}
+
+function danceFx(
+  step: DanceFrame,
+  frame: number,
+  count: number,
+  box: { x: number; y: number; w: number; h: number; cell: number },
+  ox: number,
+  oy: number,
+  color: string,
+): { under: string; over: string } {
+  const p = Math.max(1, Math.round(box.cell / 2));
+  const ground = box.y + box.h;
+  const top = Math.ceil(44 * scale);
+  // Shadow: two pixel rows under the feet, wide in a squat, narrow and faint on a lift.
+  const cells = step.beat === 'pop' ? 12 : step.dy < 0 ? 7 : 10;
+  const sw = Math.round((cells * box.cell) / (2 * p)) * 2 * p;
+  const cx = ox + box.w / 2;
+  const alpha = step.dy < 0 ? 0.25 : 0.4;
+  const under =
+    `<g opacity="${alpha}" fill="${SHADOW}">` +
+    `<rect x="${Math.round(cx - sw / 2)}" y="${ground - p}" width="${sw}" height="${p}"/>` +
+    `<rect x="${Math.round(cx - sw / 2) + 2 * p}" y="${ground}" width="${sw - 4 * p}" height="${p}"/></g>`;
+  if (!step.beat || count % 16 !== 0) return { under, over: '' };
+  let over = '';
+  // Notes: one every two beats, left and right in turn, rising over a bar and fading out.
+  const left = box.x - 7 * p;
+  const right = box.x + box.w + 3 * p;
+  const start = ground - 6 * p;
+  for (let spawn = 0; spawn < 16; spawn += 4) {
+    const age = (frame - spawn + 16) % 16;
+    if (age >= 8) continue;
+    const nx = (spawn % 8 === 0 ? left : right) + (Math.floor(age / 2) % 2) * p;
+    const ny = Math.round(start - (age * (start - top)) / 7);
+    over += pixels(NOTE, nx, ny, p, color, NOTE_FADE[age]!);
+  }
+  // Sparkle beside the flung-up claws on the bar's downbeat, a twinkle on the off-beat after.
+  if (step.beat === 'pop' || (step.beat === 'up' && frame % 8 === 1)) {
+    const star = step.beat === 'pop' ? STAR : TWINKLE;
+    const sy = Math.max(top, oy - p);
+    over += pixels(star, ox - 4 * p, sy, p, SPARKLE, 0.9) + pixels(star, ox + box.w + p, sy, p, SPARKLE, 0.9);
+  }
+  return { under, over };
 }
 
 const MASCOT_FOR_CLI: Record<string, string> = { codex: 'codex', gemini: 'gemini', aider: 'robot', opencode: 'robot', goose: 'robot' };
@@ -250,7 +312,9 @@ function appKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'open_app' }>,
   if (style === 'logo') {
     const logo = resolveIcon(`si:${key.app.toLowerCase().replace(/[^a-z0-9]/g, '')}`);
     if (logo && 'path' in logo)
-      return `<g transform="translate(30,12) scale(3.5)"><path d="${logo.path}" fill="${logo.hex}"/></g>${caption(label, deck.theme.foreground)}${dot}`;
+      return key.show_label === false
+        ? `<g transform="translate(18,18) scale(4.5)"><path d="${logo.path}" fill="${logo.hex}"/></g>${dot}`
+        : `<g transform="translate(30,12) scale(3.5)"><path d="${logo.path}" fill="${logo.hex}"/></g>${caption(label, deck.theme.foreground)}${dot}`;
   }
   const art = (x: number, y: number, w: number): string =>
     image ? `<image href="${image}" x="${x}" y="${y}" width="${w}" height="${w}"/>` : `<g transform="translate(${x + w * 0.15},${y + w * 0.15}) scale(${(w * 0.7) / 24})"><path d="${vector!.path}" fill="${vector!.hex}"/></g>`;
@@ -292,7 +356,10 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = 
         body = appKey(deck, { type: 'open_app', app: 'Spotify' }, demo[slot - 11]!, slot === 15);
         break;
       }
-      const style = deck.theme.app_style;
+      // A key's own show_label turns the theme's style into its with/without-label twin.
+      let style: AppStyle = deck.theme.app_style;
+      if (key.show_label === false && (style === 'big' || style === 'classic')) style = 'icon';
+      if (key.show_label === true && style === 'icon') style = 'big';
       body = key.icon
         ? appKey(deck, key, style === 'logo' ? 'big' : style, false)
         : appKey(deck, key, style, (state.running ?? []).includes(key.app));
@@ -328,6 +395,8 @@ export function stripSvg(deck: DeckConfig, state: DeckState): string {
   }
   const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
+  const ctx = state.bindings[id]?.context;
+  if (deck.strip === 'context' && ctx) return svgDoc(STRIP_W, STRIP_H, bg, contextGauge(agent, st, ctx));
   // Middle zone: the session's title, wrapped onto up to three lines.
   const lines = wrapWords(agentTitle(deck, state, id), 10, 3);
   const top = 95 + 47.5 - ((lines.length - 1) * 18) / 2 + 5;
@@ -339,8 +408,39 @@ export function stripSvg(deck: DeckConfig, state: DeckState): string {
     `${mascot(agent, st, 6, 14, 83, 67)}
 ${title}
 ${text(AGENT_WORD[st], 47.5, 190 + 50, 16, st === 'idle' ? LABEL : STATUS_COLOR[st], { weight: 'bold' })}
-${text(state.bindings[id]?.title && state.bindings[id]?.cwd ? basename(state.bindings[id]!.cwd!).slice(0, 14) : '', 47.5, 190 + 74, 11, muted)}`,
+${contextBar(state.bindings[id]?.context, muted)}`,
   );
+}
+
+/** The whole strip as one gauge of the session's context window, filling from the bottom;
+ *  the agent's mascot on top says whose session it is. */
+function contextGauge(agent: AgentConfig, st: AgentState, ctx: { used: number; max: number }): string {
+  const f = Math.min(1, ctx.used / ctx.max);
+  const color = f < 0.6 ? '#4CC38A' : f < 0.8 ? '#E5B566' : '#E5484D';
+  const x = 14, w = 67, top = 64, bottom = 276;
+  const h = Math.max(6, Math.round((bottom - top) * f));
+  const k = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
+  const shade = (y: number): string => (top + (bottom - top) - h > y ? '#EDEDED' : '#0B0B0D');
+  return `${mascot(agent, st, 20, 10, 55, 44)}
+<rect x="${x}" y="${top}" width="${w}" height="${bottom - top}" rx="12" fill="#1A1A1E"/>
+<clipPath id="g"><rect x="${x}" y="${top}" width="${w}" height="${bottom - top}" rx="12"/></clipPath>
+<rect x="${x}" y="${bottom - h}" width="${w}" height="${h}" fill="${color}" clip-path="url(#g)"/>
+<rect x="${x}" y="${bottom - h}" width="${w}" height="3" fill="#FFFFFF" opacity="0.35" clip-path="url(#g)"/>
+${text('CONTEXT', 47.5, 124, 11, shade(120), { weight: 'bold' })}
+${text(`${Math.round(f * 100)}%`, 47.5, 158, 26, shade(150), { weight: 'bold' })}
+${text(`${k(ctx.used)}/${k(ctx.max)}`, 47.5, 177, 11, shade(173), { weight: 'bold' })}`;
+}
+
+/** The strip's context gauge: how full the session's context window is, green → amber → red. */
+function contextBar(ctx: { used: number; max: number } | undefined, muted: string): string {
+  if (!ctx) return '';
+  const f = Math.min(1, ctx.used / ctx.max);
+  const pct = Math.round(f * 100);
+  const color = f < 0.6 ? '#4CC38A' : f < 0.8 ? '#E5B566' : '#E5484D';
+  const x = 12, w = 71, y = 266;
+  return `${text(`CONTEXT ${pct}%`, 47.5, 259, 11, f < 0.8 ? muted : color, { weight: 'bold' })}
+<rect x="${x}" y="${y}" width="${w}" height="8" rx="4" fill="#26262B"/>
+<rect x="${x}" y="${y}" width="${Math.max(8, Math.round(w * f))}" height="8" rx="4" fill="${color}"/>`;
 }
 
 /** Greedy word wrap to at most `max` lines of ~`width` characters, with … when cut. */
@@ -477,7 +577,7 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
       const count = danceFrames(shownAgent(deck, state, key.agent).mascot, deck.theme.dance).length;
       const bmps = Array.from({ length: count }, (_, f) => rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
       const frames = bmps.map((b, f) => (writeIfChanged(frameFile(slot, f), b), frameFile(slot, f)));
-      anim[pad2(slot)] = { frames, fps: DANCE_STYLE_FPS[deck.theme.dance], until: state.dancing!.until, sig: sigOf(bmps) };
+      anim[pad2(slot)] = { frames, fps: danceFps(deck.theme.dance, deck.theme.dance_bpm), until: state.dancing!.until, sig: sigOf(bmps) };
       continue;
     }
     const scroll = marquee(deck, state, slot, key.agent);

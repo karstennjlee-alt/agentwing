@@ -23,6 +23,7 @@ const toBinding = (s: Session): Binding => ({
   ...(s.sessionId ? { sessionId: s.sessionId } : {}),
   ...(s.transcript ? { transcript: s.transcript } : {}),
   ...(s.title ? { title: s.title } : {}),
+  ...(s.context ? { context: s.context } : {}),
 });
 
 export function bindingToSession(b: Binding): Session {
@@ -101,6 +102,8 @@ export function sync(deck: DeckConfig): boolean {
       x.lastActive = mtime(x.transcript);
       x.title = sessionTitle(x.transcript) ?? undefined;
       if (!x.title) delete x.title;
+      const ctx = contextUse(x.transcript, deck.context_window);
+      if (ctx) x.context = ctx;
     }
     applySessions(deck, s, sessions);
     followFront(s);
@@ -175,6 +178,47 @@ export function sessionTitle(transcript: string): string | null {
   const title = find(read(Math.max(0, size - TAIL))) ?? (size > TAIL ? find(read(0)) : null);
   titleCache.set(transcript, { size, title });
   return title;
+}
+
+const contextCache = new Map<string, { size: number; ctx: { used: number; max: number } | null }>();
+
+/** How full the session's context window is: the last main-thread reply's input tokens
+ *  (fresh + cache read + cache written). The window is deck.context_window, else 200k —
+ *  or 1M once a session is past 200k (only 1M-context models get there). */
+export function contextUse(transcript: string, window?: number): { used: number; max: number } | null {
+  let size: number;
+  try {
+    size = statSync(transcript).size;
+  } catch {
+    return null;
+  }
+  const hit = contextCache.get(transcript);
+  if (hit && hit.size === size) return hit.ctx;
+  const from = Math.max(0, size - (256 << 10));
+  const fd = openSync(transcript, 'r');
+  let text: string;
+  try {
+    const buf = Buffer.alloc(size - from);
+    readSync(fd, buf, 0, buf.length, from);
+    text = buf.toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+  let ctx: { used: number; max: number } | null = null;
+  for (const line of text.split('\n').reverse()) {
+    if (!line.includes('"usage"') || line.includes('"isSidechain":true')) continue;
+    try {
+      const u = (JSON.parse(line) as { message?: { usage?: Record<string, number> } }).message?.usage;
+      if (!u) continue;
+      const used = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+      ctx = { used, max: window ?? (used > 200_000 ? 1_000_000 : 200_000) };
+      break;
+    } catch {
+      /* a partial first line */
+    }
+  }
+  contextCache.set(transcript, { size, ctx });
+  return ctx;
 }
 
 /** Make the agent whose tab is in front the active one, so command keys go where you are. */

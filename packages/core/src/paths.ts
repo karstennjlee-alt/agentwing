@@ -7,6 +7,9 @@ export const paths = {
   root: ROOT,
   deck: join(ROOT, 'deck.yaml'),
   state: join(ROOT, 'state.json'),
+  /** Keys set in the Stream Deck app on the page shown (written by the plugin): they
+   *  stand in for deck.yaml's keys at those slots while that page is shown. */
+  pageKeys: join(ROOT, 'page-keys.json'),
   render: join(ROOT, 'render'),
   strip: join(ROOT, 'strip'),
   /** 95×95 key BMPs DeckBridge shows at the panel's native size (DECKBRIDGE_NATIVE_KEY_DIR). */

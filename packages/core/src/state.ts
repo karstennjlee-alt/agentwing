@@ -21,6 +21,8 @@ export interface Binding {
   transcript?: string;
   /** The session's title (/rename, or the one Claude Code generated). */
   title?: string;
+  /** Context window use from the transcript's last reply: tokens used and the window size. */
+  context?: { used: number; max: number };
 }
 
 export interface DeckState {

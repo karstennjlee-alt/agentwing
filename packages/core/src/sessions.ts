@@ -17,6 +17,7 @@ export interface Session {
   /** Its transcript, title and last activity (transcript mtime), when known. */
   transcript?: string;
   title?: string;
+  context?: { used: number; max: number };
   lastActive?: number;
   cli: string;
   /** e.g. /dev/ttys004: the pane's tty for tmux, the tab's tty otherwise. */

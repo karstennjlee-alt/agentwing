@@ -19,6 +19,7 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  runningApps,
   writeAtomic,
   hold,
   updateState,
@@ -121,6 +122,13 @@ function main(argv: string[]): number {
         const result = (cmd === 'hold' ? hold : press)(loadDeck(), slot);
         render();
         console.log(result);
+        return 0;
+      }
+      case 'running': {
+        // Refresh only the app keys' running dots (the plugin calls this when apps start or quit).
+        const deck = loadDeck();
+        const running = runningApps(deck);
+        if (updateState((st) => void (st.running = running))) console.log(`rendered ${renderAll(deck, readState())} file(s)`);
         return 0;
       }
       case 'sync': {

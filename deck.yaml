@@ -12,6 +12,7 @@ theme:
   font: avenir # titles, labels, status: helvetica | avenir | sf-compact | menlo
   command_font: menlo # command keys (/compact …)
   # dance: haidilao # how mascots dance (agentdeck dance): haidilao | classic
+  # dance_bpm: 132 # tempo of the Haidilao dance; tap along to the song to tune
 
 # Where new agent sessions open: terminal | iterm | ghostty
 terminal: terminal
