@@ -49,6 +49,10 @@ const FONT_FILES = ['/System/Library/Fonts/HelveticaNeue.ttc', '/System/Library/
 const SANS = 'Helvetica Neue';
 const MONO = 'Menlo';
 
+/** Key captions: bold and bright enough to read on a 95 px panel. */
+const LABEL = '#B4B4BC';
+const caption = (s: string, fill = LABEL): string => text(s, 72, 131, 21, fill, { weight: 'bold' });
+
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function svgDoc(w: number, h: number, bg: string, body: string, out = w): string {
@@ -96,8 +100,8 @@ function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
       : `<circle cx="124" cy="20" r="8" fill="${STATUS_COLOR[st]}"/>`;
   const active = state.active === id ? `<rect x="3" y="3" width="138" height="138" rx="20" fill="none" stroke="${agent.color}" stroke-width="4"/>` : '';
   return `<g${dim}>${mascot(agent, st, 16, 26, 112, 72)}</g>
-${text(agent.badge, 20, 28, 18, muted, { weight: 'bold' })}${dot}
-${text(agent.label, 72, 130, 17, fg)}${active}`;
+${text(agent.badge, 21, 31, 24, muted, { weight: 'bold' })}${dot}
+${caption(agent.label, fg)}${active}`;
 }
 
 const CHECK = 'M52 64 L66 78 L94 48';
@@ -111,7 +115,7 @@ function presetKey(deck: DeckConfig, state: DeckState, key: Extract<KeyConfig, {
     const on = st === 'thinking' || st === 'needs_approval';
     const c = on ? fg : muted;
     return `<rect x="34" y="34" width="76" height="58" rx="12" fill="none" stroke="${c}" stroke-width="3"/>
-${text('esc', 72, 72, 26, c, { font: MONO })}${text(label, 72, 130, 17, muted)}`;
+${text('esc', 72, 73, 28, c, { font: MONO, weight: 'bold' })}${caption(label)}`;
   }
   const waiting = st === 'needs_approval';
   const tint = key.preset === 'approve' ? '#46A758' : '#E5484D';
@@ -120,7 +124,7 @@ ${text('esc', 72, 72, 26, c, { font: MONO })}${text(label, 72, 130, 17, muted)}`
     ? `<circle cx="72" cy="64" r="40" fill="${tint}"/>`
     : `<circle cx="72" cy="64" r="40" fill="none" stroke="${muted}" stroke-width="3"/>`;
   return `${circle}<path d="${glyph}" fill="none" stroke="${waiting ? '#FFFFFF' : muted}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-${text(label, 72, 130, 17, waiting ? fg : muted)}`;
+${caption(label, waiting ? fg : LABEL)}`;
 }
 
 const KEY_GLYPH: Record<string, string> = { Escape: 'esc', Enter: '↵', Tab: 'tab', BSpace: '⌫', Up: '↑', Down: '↓' };
@@ -129,21 +133,22 @@ const glyphFor = (k: string): string => KEY_GLYPH[k] ?? (/^C-(.)$/.test(k) ? `^$
 function sendKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'send' }>): string {
   const { foreground: fg, muted } = deck.theme;
   const big = key.text ?? key.keys!.map(glyphFor).join(' ');
-  const size = big.length <= 3 ? 46 : big.length <= 6 ? 30 : big.length <= 8 ? 24 : 18;
-  const caption = key.label && key.text?.replace(/^\//, '') !== key.label ? text(key.label, 72, 130, 17, muted) : '';
-  return `${text(big, 72, caption ? 78 : 84, size, fg, { font: MONO, weight: 'bold' })}${caption}`;
+  // Menlo is 0.6 em per character: fill ~136 of the 144 units, capped for short labels.
+  const size = Math.min(50, Math.floor(136 / (big.length * 0.6)));
+  const sub = key.label && key.text?.replace(/^\//, '') !== key.label ? caption(key.label) : '';
+  return `${text(big, 72, sub ? 78 : 84, size, fg, { font: MONO, weight: 'bold' })}${sub}`;
 }
 
 function iconKey(deck: DeckConfig, key: KeyConfig, image: string | null, vector: { path: string; hex: string } | null, label: string): string {
   const { foreground: fg, muted } = deck.theme;
   const mono = key.style === 'monochrome' ? ' filter="url(#mono)"' : '';
   let art: string;
-  if (image) art = `<image href="${image}" x="26" y="12" width="92" height="92"${mono}/>`;
+  if (image) art = `<image href="${image}" x="24" y="6" width="96" height="96"${mono}/>`;
   else if (vector) {
     const fill = key.style === 'color' ? vector.hex : fg;
     art = `<g transform="translate(40,22) scale(2.6667)"><path d="${vector.path}" fill="${fill}"/></g>`;
   } else art = text(label.slice(0, 10), 72, 76, 22, fg, { weight: 'bold' });
-  return `${art}${text(label, 72, 130, 16, muted)}`;
+  return `${art}${caption(label)}`;
 }
 
 export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE): string {
