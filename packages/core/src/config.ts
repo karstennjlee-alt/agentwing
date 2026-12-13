@@ -23,7 +23,7 @@ const line = z
 const httpUrl = z.string().url().regex(/^https?:\/\//, 'http(s) only');
 
 /** Fonts the key renderer can use (all ship with macOS). */
-export const FONTS = ['helvetica', 'avenir', 'sf-compact', 'menlo'] as const;
+export const FONTS = ['helvetica', 'avenir', 'avenir-condensed', 'sf-compact', 'menlo', 'georgia', 'charter', 'rockwell', 'clarendon', 'typewriter'] as const;
 
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
 

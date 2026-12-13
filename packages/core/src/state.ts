@@ -34,6 +34,8 @@ export interface DeckState {
   armed?: { slot: number; until: number } | null;
   /** Agents whose mascot is dancing, until a time (ms since epoch). */
   dancing?: { agents: string[]; until: number } | null;
+  /** `agentdeck font test`: each column of keys drawn in a different font. */
+  fontTest?: boolean | 'serif';
 }
 
 const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
@@ -41,7 +43,7 @@ const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
 export function readState(file = paths.state): DeckState {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<DeckState>;
-    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null, dancing: raw.dancing ?? null };
+    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null, dancing: raw.dancing ?? null, fontTest: raw.fontTest ?? false };
   } catch {
     return structuredClone(EMPTY);
   }

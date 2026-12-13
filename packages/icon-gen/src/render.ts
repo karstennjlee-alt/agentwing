@@ -52,14 +52,29 @@ const FONT_FAMILY: Record<string, { family: string; file: string }> = {
   avenir: { family: 'Avenir Next', file: 'Avenir Next.ttc' },
   'sf-compact': { family: '.SF Compact', file: 'SFCompact.ttf' },
   menlo: { family: 'Menlo', file: 'Menlo.ttc' },
+  'avenir-condensed': { family: 'Avenir Next Condensed', file: 'Avenir Next Condensed.ttc' },
+  georgia: { family: 'Georgia', file: 'Supplemental/Georgia Bold.ttf' },
+  charter: { family: 'Charter', file: 'Supplemental/Charter.ttc' },
+  rockwell: { family: 'Rockwell', file: 'Supplemental/Rockwell.ttc' },
+  clarendon: { family: 'Superclarendon', file: 'Supplemental/SuperClarendon.ttc' },
+  typewriter: { family: 'American Typewriter', file: 'Supplemental/AmericanTypewriter.ttc' },
 };
+/** `agentdeck font test serif`: five serifs that hold up at 95 px. */
+export const FONT_TEST_SERIF = ['georgia', 'charter', 'rockwell', 'clarendon', 'typewriter'] as const;
+/** `agentdeck font test`: one font per column, everything on the key in it. */
+export const FONT_TEST = ['helvetica', 'avenir', 'sf-compact', 'menlo', 'avenir-condensed'] as const;
 const FONT_FILES = Object.values(FONT_FAMILY)
   .map((f) => `/System/Library/Fonts/${f.file}`)
   .filter((f) => existsSync(f));
 /** The fonts of the deck being drawn (set from deck.theme by useFonts). */
 let SANS = 'Helvetica Neue';
 let MONO = 'Menlo';
-function useFonts(deck: DeckConfig): void {
+function useFonts(deck: DeckConfig, state?: DeckState, slot?: number): void {
+  if (state?.fontTest && slot) {
+    const set = state.fontTest === 'serif' ? FONT_TEST_SERIF : FONT_TEST;
+    SANS = MONO = FONT_FAMILY[set[(slot - 1) % 5]!]!.family;
+    return;
+  }
   SANS = FONT_FAMILY[deck.theme.font]?.family ?? 'Helvetica Neue';
   MONO = FONT_FAMILY[deck.theme.command_font]?.family ?? 'Menlo';
 }
@@ -224,7 +239,7 @@ export const isDancing = (state: DeckState, id: string, now = Date.now()): boole
   !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
 
 export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame = 0, title: 'static' | 'none' = 'static'): string {
-  useFonts(deck);
+  useFonts(deck, state, slot);
   scale = size / KEY_SIZE;
   frameNow = frame;
   const { background: bg } = deck.theme;
@@ -370,7 +385,7 @@ function titleFits(deck: DeckConfig, title: string): boolean {
 }
 
 function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): Uint8Array[] | null {
-  useFonts(deck);
+  useFonts(deck, state, slot);
   const title = agentTitle(deck, state, id);
   if (titleFits(deck, title)) return null;
   const s = NATIVE_SIZE / KEY_SIZE;

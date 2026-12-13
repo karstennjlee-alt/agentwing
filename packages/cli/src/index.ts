@@ -19,6 +19,7 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  updateState,
   FONTS,
   addAgent,
   discover,
@@ -152,6 +153,21 @@ function main(argv: string[]): number {
         if (!args[0]) {
           const t = loadDeck().theme;
           console.log(`font: ${t.font}  command_font: ${t.command_font}  (choices: ${FONTS.join(', ')})`);
+          return 0;
+        }
+        if (args[0] === 'test' || args[0] === 'done') {
+          const serif = args[1] === 'serif';
+          updateState((st) => {
+            st.fontTest = args[0] === 'test' ? (serif ? 'serif' : true) : false;
+          });
+          render();
+          console.log(
+            args[0] !== 'test'
+              ? 'font test off'
+              : serif
+                ? 'columns: 1 georgia · 2 charter · 3 rockwell · 4 clarendon · 5 typewriter'
+                : 'columns: 1 helvetica · 2 avenir · 3 sf-compact · 4 menlo · 5 avenir-condensed',
+          );
           return 0;
         }
         for (const f of args.slice(0, 2)) if (!(FONTS as readonly string[]).includes(f)) throw new PressError(`unknown font ${f} — choose ${FONTS.join(', ')}`);
