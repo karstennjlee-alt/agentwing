@@ -7,6 +7,7 @@
 //   agentdeck hook [event]         agent lifecycle hook; reads the hook JSON on stdin
 //   agentdeck hooks-config         print the Claude Code hooks block for ~/.claude/settings.json
 //   agentdeck sync                 bind running agent CLIs to agent keys; re-render on change
+//   agentdeck dance [secs] [agent…] make the mascots dance (they also do when a task finishes)
 //   agentdeck sessions             list the agent CLIs found running (read-only)
 //   agentdeck status | doctor
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import {
   AGENT_STATES,
   PressError,
+  dance,
   discover,
   handleHook,
   sync,
@@ -112,6 +114,16 @@ function main(argv: string[]): number {
         if (sync(deck)) console.log(`rendered ${renderAll(deck, readState())} file(s)`);
         return 0;
       }
+      case 'dance': {
+        // agentdeck dance [seconds] [agent…] — every agent by default.
+        const deck = loadDeck();
+        const secs = Math.min(60, Math.max(1, Number(args[0]) || 8));
+        const who = args.slice(1).length ? args.slice(1) : Object.keys(deck.agents);
+        dance(who, secs * 1000);
+        render();
+        console.log(`dancing: ${who.join(', ')} for ${secs}s`);
+        return 0;
+      }
       case 'sessions':
         for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
         return 0;
@@ -146,7 +158,7 @@ function main(argv: string[]): number {
         doctor();
         return 0;
       default:
-        console.log('usage: agentdeck <init|render|sync|sessions|press|select|state|hook|hooks-config|status|doctor>');
+        console.log('usage: agentdeck <init|render|sync|sessions|dance|press|select|state|hook|hooks-config|status|doctor>');
         return cmd ? 1 : 0;
     }
   } catch (e) {

@@ -3,7 +3,7 @@
 // per-agent configuration needed.
 import type { DeckConfig } from './config';
 import { agentAncestor } from './sessions';
-import { readState, setAgentState, type AgentState } from './state';
+import { readState, setAgentState, updateState, type AgentState } from './state';
 import { sync } from './sync';
 
 export interface HookPayload {
@@ -50,5 +50,18 @@ export function hookAgent(deck: DeckConfig, cliPid = agentAncestor()): string | 
 export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = hookAgent(deck)): string | null {
   if (!agent || !deck.agents[agent]) return null;
   const next = stateForEvent(event, payload, readState().agents[agent]?.state ?? 'offline');
-  return next && setAgentState(agent, next) ? agent : null;
+  if (!next || !setAgentState(agent, next)) return null;
+  if (next === 'done') dance([agent], DONE_DANCE_MS); // a little celebration when it finishes
+  return agent;
+}
+
+export const DONE_DANCE_MS = 6000;
+
+/** Make these agents' mascots dance for `ms` (the plugin plays the frames). */
+export function dance(agents: string[], ms: number, now = Date.now()): void {
+  updateState((s) => {
+    const until = now + ms;
+    const keep = s.dancing && now < s.dancing.until ? s.dancing.agents : [];
+    s.dancing = { agents: [...new Set([...keep, ...agents])], until: Math.max(until, s.dancing?.until ?? 0) };
+  });
 }

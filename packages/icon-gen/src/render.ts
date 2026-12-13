@@ -19,7 +19,7 @@ import {
 } from '@agentdeck/core';
 import { rgbaToBmp } from './bmp';
 import { appIcon, override, resolveIcon, simpleIcon } from './assets';
-import { SPRITES, spriteSize, spriteSvg } from './sprites';
+import { danceFrames, SPRITES, spriteSize, spriteSvg } from './sprites';
 
 export const KEY_SIZE = 144;
 /** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
@@ -74,7 +74,7 @@ const text = (s: string, x: number, y: number, size: number, fill: string, opts:
   `<text x="${x}" y="${y}" font-family="${opts.font ?? SANS}" font-weight="${opts.weight ?? 'normal'}" font-size="${size}" fill="${fill}" text-anchor="middle">${esc(s)}</text>`;
 
 /** The agent's mascot inside a w×h box at (x, y): local art, a brand mark, or a pixel sprite. */
-function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: number, h: number): string {
+function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: number, h: number, frame: number | null = null): string {
   const local = override(agent.mascot);
   if (local) return `<image href="${local}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
   const brand = ({ gemini: 'googlegemini' } as Record<string, string>)[agent.mascot];
@@ -84,12 +84,14 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
     return `<g transform="translate(${x + (w - s) / 2},${y + (h - s) / 2}) scale(${s / 24})"><path d="${icon.path}" fill="${agent.color}"/></g>`;
   }
   const set = SPRITES[agent.mascot] ?? SPRITES.robot!;
-  const sprite = state === 'needs_approval' ? set.alert : set.rest;
+  const step = frame === null ? null : danceFrames(agent.mascot)[frame % 4]!;
+  const sprite = step ? step.sprite : state === 'needs_approval' ? set.alert : set.rest;
   // Snap to whole output pixels: every sprite pixel becomes an exact block, at any size.
-  const { w: cw, h: ch } = spriteSize(sprite);
+  // (Sized from the resting pose, so dance frames keep the same pixel size.)
+  const { w: cw, h: ch } = spriteSize(set.rest);
   const cell = Math.floor(Math.min((w * scale) / cw, (h * scale) / ch));
-  const ox = Math.round(x * scale + (w * scale - cw * cell) / 2);
-  const oy = Math.round(y * scale + (h * scale - ch * cell) / 2);
+  const ox = Math.round(x * scale + (w * scale - cw * cell) / 2) + (step?.dx ?? 0) * cell;
+  const oy = Math.round(y * scale + (h * scale - ch * cell) / 2) + (step?.dy ?? 0) * cell;
   return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E')}</g>`;
 }
 
@@ -116,7 +118,7 @@ function agentKey(deck: DeckConfig, state: DeckState, id: string): string {
       ? `<circle cx="124" cy="20" r="7" fill="none" stroke="${muted}" stroke-width="2"/>`
       : `<circle cx="124" cy="20" r="8" fill="${STATUS_COLOR[st]}"/>`;
   const active = state.active === id ? `<rect x="3" y="3" width="138" height="138" rx="20" fill="none" stroke="${agent.color}" stroke-width="4"/>` : '';
-  return `<g${dim}>${mascot(agent, st, 16, 26, 112, 72)}</g>
+  return `<g${dim}>${mascot(agent, st, 16, 26, 112, 72, isDancing(state, id) ? frameNow : null)}</g>
 ${text(agent.badge, 21, 31, 24, muted, { weight: 'bold' })}${dot}
 ${caption(agent.label, fg)}${active}`;
 }
@@ -173,8 +175,16 @@ function iconKey(deck: DeckConfig, key: KeyConfig, image: string | null, vector:
   return `${art}${caption(label)}`;
 }
 
-export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE): string {
+/** The dance frame being drawn by keySvg (agent keys only use it while their agent dances). */
+let frameNow = 0;
+export const DANCE_FPS = 4;
+
+export const isDancing = (state: DeckState, id: string, now = Date.now()): boolean =>
+  !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
+
+export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame = 0): string {
   scale = size / KEY_SIZE;
+  frameNow = frame;
   const { background: bg } = deck.theme;
   const whole = override(`key-${pad2(slot)}`);
   if (whole) return svgDoc(KEY_SIZE, KEY_SIZE, bg, `<image href="${whole}" width="144" height="144"/>`, size);
@@ -246,9 +256,20 @@ function writeIfChanged(file: string, bytes: Uint8Array): boolean {
 export function renderAll(deck: DeckConfig, state: DeckState): number {
   let changed = 0;
   let nativeChanged = false;
+  const anim: Record<string, string[]> = {};
   for (let slot = 1; slot <= 15; slot++) {
     // 144 px PNG for the Elgato app (fallback, and what the app's own UI shows) …
     if (writeIfChanged(join(paths.render, `key-${pad2(slot)}.png`), rasterize(keySvg(deck, state, slot)).png)) changed++;
+    const key = keyAt(deck, slot);
+    if (key.type === 'agent' && isDancing(state, key.agent)) {
+      // A dancing key: its frames go to native/anim; the plugin flips through them.
+      anim[pad2(slot)] = [0, 1, 2, 3].map((f) => {
+        const file = join(paths.native, 'anim', `key-${pad2(slot)}-${f}.bmp`);
+        writeIfChanged(file, rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
+        return file;
+      });
+      continue;
+    }
     // … and the 95 px native BMP DeckBridge puts on the key as is.
     const native = rasterize(keySvg(deck, state, slot, NATIVE_SIZE));
     if (writeIfChanged(join(paths.native, `key-${pad2(slot)}.bmp`), rgbaToBmp(native.pixels, NATIVE_SIZE, NATIVE_SIZE))) {
@@ -256,6 +277,11 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
       nativeChanged = true;
     }
   }
+  const dancing = Object.keys(anim).length > 0 && state.dancing;
+  writeIfChanged(
+    join(paths.native, 'anim.json'),
+    Buffer.from(JSON.stringify(dancing ? { fps: DANCE_FPS, until: state.dancing!.until, slots: anim } : { slots: {} })),
+  );
   if (nativeChanged) writeAtomic(join(paths.native, 'rev'), `${Date.now()}\n`);
   const strip = rasterize(stripSvg(deck, state));
   const zone = STRIP_W * STRIP_W * 4;

@@ -48,6 +48,7 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
   }
   if (s.pending && now - s.pending.at > PENDING_MS) s.pending = null;
   if (s.armed && now >= s.armed.until) s.armed = null; // a confirm key goes back to normal
+  if (s.dancing && now >= s.dancing.until) s.dancing = null;
   for (const x of sessions) {
     if (bound.has(x.pid)) continue;
     const want = s.pending && !s.bindings[s.pending.agent] ? s.pending.agent : ids.find((id) => !s.bindings[id]);

@@ -107,3 +107,54 @@ export function spriteSvg(sprite: Sprite, x: number, y: number, cell: number, bo
 }
 
 export const spriteSize = (s: Sprite): { w: number; h: number } => ({ w: s[0]!.length, h: s.length });
+
+/** One dance frame: a sprite and a nudge, in sprite pixels. */
+export interface DanceFrame {
+  sprite: Sprite;
+  dx: number;
+  dy: number;
+}
+
+const mirror = (s: Sprite): Sprite => s.map((row) => [...row].reverse().join(''));
+
+// The crab's dance: lean left with the left claw up, hop with both claws up, lean right,
+// then squat with claws out. Four frames, about a beat a second.
+const CRAB_LEAN: Sprite = [
+  'X..XXXXXXX...',
+  'X.XXXXXXXXX..',
+  'XXXXEXXXEXX..',
+  '..XXEXXXEXXXX',
+  '..XXXXXXXXXXX',
+  '..XXXXXXXXX..',
+  '..XXXXXXXXX..',
+  '.X.X....X.X..',
+];
+const CRAB_SQUAT: Sprite = [
+  '.............',
+  '...XXXXXXX...',
+  '..XXXXXXXXX..',
+  'XXXXEXXXEXXXX',
+  'XXXXEXXXEXXXX',
+  '..XXXXXXXXX..',
+  '..XXXXXXXXX..',
+  '.XX.X...X.XX.',
+];
+
+export function danceFrames(name: string): DanceFrame[] {
+  const set = SPRITES[name] ?? SPRITES.robot!;
+  if (name === 'crab') {
+    return [
+      { sprite: CRAB_LEAN, dx: -1, dy: 0 },
+      { sprite: set.alert, dx: 0, dy: -1 },
+      { sprite: mirror(CRAB_LEAN), dx: 1, dy: 0 },
+      { sprite: CRAB_SQUAT, dx: 0, dy: 1 },
+    ];
+  }
+  // Everyone else bounces: left, hop (alert pose), right, down.
+  return [
+    { sprite: set.rest, dx: -1, dy: 0 },
+    { sprite: set.alert, dx: 0, dy: -1 },
+    { sprite: set.rest, dx: 1, dy: 0 },
+    { sprite: set.alert, dx: 0, dy: 1 },
+  ];
+}

@@ -11,7 +11,7 @@ import streamDeck, {
   type WillDisappearEvent,
 } from '@elgato/streamdeck';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, watch, appendFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, appendFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -132,5 +132,65 @@ setInterval(() => {
     if (err) streamDeck.logger.warn(`sync: ${err.message}`);
   });
 }, SYNC_MS);
+
+// Dancing mascots: the renderer leaves each frame in native/anim and lists them in
+// native/anim.json; this flips the key's native image through them (DeckBridge only
+// re-sends keys whose image changed). When the dance ends, sync redraws the still key.
+const NATIVE_DIR = join(ROOT, 'native');
+const ANIM_FILE = join(NATIVE_DIR, 'anim.json');
+type Anim = { fps?: number; until?: number; slots: Record<string, string[]> };
+let anim: Anim = { slots: {} };
+let animMtime = 0;
+let animating = false;
+const frameCache = new Map<string, Buffer>();
+
+function loadAnim(): void {
+  try {
+    const m = statSync(ANIM_FILE).mtimeMs;
+    if (m === animMtime) return;
+    animMtime = m;
+    anim = JSON.parse(readFileSync(ANIM_FILE, 'utf8')) as Anim;
+    frameCache.clear();
+  } catch {
+    anim = { slots: {} };
+  }
+}
+
+const frame = (file: string): Buffer | null => {
+  let b = frameCache.get(file);
+  if (!b) {
+    try {
+      b = readFileSync(file);
+      frameCache.set(file, b);
+    } catch {
+      return null;
+    }
+  }
+  return b;
+};
+
+setInterval(() => {
+  loadAnim();
+  const now = Date.now();
+  const live = !!anim.until && now < anim.until && Object.keys(anim.slots).length > 0;
+  if (!live) {
+    if (animating) {
+      animating = false;
+      execFile(CLI, ['sync'], { timeout: 10_000 }, () => undefined); // back to the still image
+    }
+    return;
+  }
+  animating = true;
+  const fps = anim.fps ?? 4;
+  for (const [nn, files] of Object.entries(anim.slots)) {
+    const bytes = frame(files[Math.floor((now * fps) / 1000) % files.length]!);
+    if (!bytes) continue;
+    const out = join(NATIVE_DIR, `key-${nn}.bmp`);
+    writeFileSync(`${out}.anim.tmp`, bytes);
+    renameSync(`${out}.anim.tmp`, out);
+  }
+  writeFileSync(`${NATIVE_DIR}/rev.anim.tmp`, `${now}\n`);
+  renameSync(`${NATIVE_DIR}/rev.anim.tmp`, join(NATIVE_DIR, 'rev'));
+}, 125);
 
 void streamDeck.connect();
