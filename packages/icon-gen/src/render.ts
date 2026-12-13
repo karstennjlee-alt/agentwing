@@ -393,54 +393,31 @@ export function stripSvg(deck: DeckConfig, state: DeckState): string {
   if (!id) {
     return svgDoc(STRIP_W, STRIP_H, bg, `${text('AGENT', 47.5, 140, 18, muted, { weight: 'bold' })}${text('DECK', 47.5, 162, 18, muted, { weight: 'bold' })}`);
   }
+  // Three separate buttons, 95 units each, every one complete on its own:
+  // 1 who (mascot + status) · 2 what (session title) · 3 how full (context ring).
   const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
-  const ctx = state.bindings[id]?.context;
-  if (deck.strip === 'context' && ctx) return svgDoc(STRIP_W, STRIP_H, bg, contextGauge(agent, st, ctx));
-  // Middle zone: the session's title, wrapped onto up to three lines.
-  const lines = wrapWords(agentTitle(deck, state, id), 10, 3);
-  const top = 95 + 47.5 - ((lines.length - 1) * 18) / 2 + 5;
-  const title = lines.map((l, i) => text(l, 47.5, top + i * 18, 14, deck.theme.foreground, { weight: 'bold' })).join('');
-  return svgDoc(
-    STRIP_W,
-    STRIP_H,
-    bg,
-    `${mascot(agent, st, 6, 14, 83, 67)}
-${title}
-${text(AGENT_WORD[st], 47.5, 190 + 50, 16, st === 'idle' ? LABEL : STATUS_COLOR[st], { weight: 'bold' })}
-${contextBar(state.bindings[id]?.context, muted)}`,
-  );
+  const b = state.bindings[id];
+  const who = `${mascot(agent, st, 14, 8, 67, 56)}
+${text(AGENT_WORD[st], 47.5, 84, 15, st === 'idle' ? LABEL : STATUS_COLOR[st], { weight: 'bold' })}`;
+  const lines = wrapWords(agentTitle(deck, state, id), 10, 4);
+  const top = 95 + 47.5 - ((lines.length - 1) * 17) / 2 + 5;
+  const what = lines.map((l, i) => text(l, 47.5, top + i * 17, 14, deck.theme.foreground, { weight: 'bold' })).join('');
+  const how = b?.context ? contextRing(b.context, muted) : text(b?.cwd ? basename(b.cwd).slice(0, 12) : '', 47.5, 242, 12, muted, { weight: 'bold' });
+  return svgDoc(STRIP_W, STRIP_H, bg, `${who}\n${what}\n${how}`);
 }
 
-/** The whole strip as one gauge of the session's context window, filling from the bottom;
- *  the agent's mascot on top says whose session it is. */
-function contextGauge(agent: AgentConfig, st: AgentState, ctx: { used: number; max: number }): string {
+/** The bottom strip button: a ring that fills as the session's context window does. */
+function contextRing(ctx: { used: number; max: number }, muted: string): string {
   const f = Math.min(1, ctx.used / ctx.max);
   const color = f < 0.6 ? '#4CC38A' : f < 0.8 ? '#E5B566' : '#E5484D';
-  const x = 14, w = 67, top = 64, bottom = 276;
-  const h = Math.max(6, Math.round((bottom - top) * f));
+  const cx = 47.5, cy = 231, r = 30, c = 2 * Math.PI * r;
   const k = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
-  const shade = (y: number): string => (top + (bottom - top) - h > y ? '#EDEDED' : '#0B0B0D');
-  return `${mascot(agent, st, 20, 10, 55, 44)}
-<rect x="${x}" y="${top}" width="${w}" height="${bottom - top}" rx="12" fill="#1A1A1E"/>
-<clipPath id="g"><rect x="${x}" y="${top}" width="${w}" height="${bottom - top}" rx="12"/></clipPath>
-<rect x="${x}" y="${bottom - h}" width="${w}" height="${h}" fill="${color}" clip-path="url(#g)"/>
-<rect x="${x}" y="${bottom - h}" width="${w}" height="3" fill="#FFFFFF" opacity="0.35" clip-path="url(#g)"/>
-${text('CONTEXT', 47.5, 124, 11, shade(120), { weight: 'bold' })}
-${text(`${Math.round(f * 100)}%`, 47.5, 158, 26, shade(150), { weight: 'bold' })}
-${text(`${k(ctx.used)}/${k(ctx.max)}`, 47.5, 177, 11, shade(173), { weight: 'bold' })}`;
-}
-
-/** The strip's context gauge: how full the session's context window is, green → amber → red. */
-function contextBar(ctx: { used: number; max: number } | undefined, muted: string): string {
-  if (!ctx) return '';
-  const f = Math.min(1, ctx.used / ctx.max);
-  const pct = Math.round(f * 100);
-  const color = f < 0.6 ? '#4CC38A' : f < 0.8 ? '#E5B566' : '#E5484D';
-  const x = 12, w = 71, y = 266;
-  return `${text(`CONTEXT ${pct}%`, 47.5, 259, 11, f < 0.8 ? muted : color, { weight: 'bold' })}
-<rect x="${x}" y="${y}" width="${w}" height="8" rx="4" fill="#26262B"/>
-<rect x="${x}" y="${y}" width="${Math.max(8, Math.round(w * f))}" height="8" rx="4" fill="${color}"/>`;
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#26262B" stroke-width="9"/>
+<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round"
+  stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})"/>
+${text(`${Math.round(f * 100)}%`, cx, cy + 6, 18, '#EDEDED', { weight: 'bold' })}
+${text(`${k(ctx.used)} of ${k(ctx.max)}`, cx, 280, 10, muted, { weight: 'bold' })}`;
 }
 
 /** Greedy word wrap to at most `max` lines of ~`width` characters, with … when cut. */

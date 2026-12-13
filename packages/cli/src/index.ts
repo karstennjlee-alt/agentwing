@@ -20,6 +20,7 @@ import {
   setDeckKey,
   setThemeValue,
   runningApps,
+  follow,
   writeAtomic,
   hold,
   updateState,
@@ -122,6 +123,12 @@ function main(argv: string[]): number {
         const result = (cmd === 'hold' ? hold : press)(loadDeck(), slot);
         render();
         console.log(result);
+        return 0;
+      }
+      case 'follow': {
+        // agentdeck follow <tty>: the tab in front changed (from the plugin's watcher).
+        if (!args[0]?.startsWith('/dev/')) throw new PressError('usage: agentdeck follow </dev/ttysNNN>');
+        if (follow(args[0])) console.log(`rendered ${renderAll(loadDeck(), readState())} file(s)`);
         return 0;
       }
       case 'running': {

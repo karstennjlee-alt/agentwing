@@ -107,8 +107,6 @@ export const deckSchema = z
     desktop_sessions: z.boolean().default(false),
     agents: z.record(agentId, agentSchema),
     clis: z.record(z.string(), cliSchema),
-    /** Side strip: the active session (mascot, title, status), or its context window as one bar. */
-    strip: z.enum(['session', 'context']).default('context'),
     /** Context window size for the strip's context bar (default: 200k, 1M once past it). */
     context_window: z.number().int().min(10_000).max(10_000_000).optional(),
     keys: z.record(z.string().regex(/^([1-9]|1[0-5])$/, 'slots are 1–15'), keySchema),

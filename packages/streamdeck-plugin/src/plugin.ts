@@ -11,10 +11,11 @@ import streamDeck, {
   type WillAppearEvent,
   type WillDisappearEvent,
 } from '@elgato/streamdeck';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, appendFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = process.env.AGENTDECK_HOME ?? join(homedir(), '.agentdeck');
 const RENDER_DIR = join(ROOT, 'render');
@@ -270,6 +271,26 @@ setInterval(() => {
     if (err) streamDeck.logger.warn(`sync: ${err.message}`);
   });
 }, SYNC_MS);
+
+// Follow the terminal tab in front: a long-lived osascript watcher prints the front tab's
+// tty when it changes, and `agentdeck follow` makes that tab's agent the active one.
+function watchFrontTab(): void {
+  const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'front-tab.js');
+  if (!existsSync(script)) return;
+  const child = spawn('/usr/bin/osascript', ['-l', 'JavaScript', script], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let buf = '';
+  child.stdout.on('data', (d: Buffer) => {
+    buf += d.toString();
+    let nl: number;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const tty = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (tty.startsWith('/dev/') && existsSync(CLI)) execFile(CLI, ['follow', tty], { timeout: 10_000 }, () => undefined);
+    }
+  });
+  child.on('exit', () => setTimeout(watchFrontTab, 2000)); // restart if it dies
+}
+watchFrontTab();
 
 // App keys' green dots: watch which apps are running twice a second (one cheap ps) and
 // re-render only when that set changes, instead of waiting for the 3 s session sync.

@@ -180,6 +180,12 @@ export function sessionTitle(transcript: string): string | null {
   return title;
 }
 
+/** Make the agent in the given terminal tab active (the plugin's front-tab watcher calls
+ *  this the moment you switch tabs). Returns true when the active agent changed. */
+export function follow(tty: string): boolean {
+  return updateState((s) => followFront(s, tty));
+}
+
 const contextCache = new Map<string, { size: number; ctx: { used: number; max: number } | null }>();
 
 /** How full the session's context window is: the last main-thread reply's input tokens
@@ -222,8 +228,7 @@ export function contextUse(transcript: string, window?: number): { used: number;
 }
 
 /** Make the agent whose tab is in front the active one, so command keys go where you are. */
-function followFront(s: DeckState): void {
-  const tty = frontTty();
+function followFront(s: DeckState, tty: string | null = frontTty()): void {
   if (!tty) return;
   const bindings = Object.entries(s.bindings);
   let hit = bindings.find(([, b]) => b.tty === tty && b.host !== 'tmux')?.[0];
