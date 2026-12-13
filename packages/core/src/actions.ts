@@ -9,7 +9,7 @@ import type { Session } from './sessions';
 import { agentState, readState, setAgentState, updateState } from './state';
 import { bindingToSession, sync } from './sync';
 import { openNew } from './terminal';
-import { attachCommand, sq } from './tmux';
+import { attachCommand, sq, tmuxBin } from './tmux';
 
 export class PressError extends Error {}
 
@@ -44,11 +44,21 @@ export function selectAgent(deck: DeckConfig, id: string): string {
     updateState((s) => {
       s.active = id;
     });
-    focus(bindingToSession(bound));
+    if (!focus(bindingToSession(bound)) && bound.tmuxSession) {
+      // A detached tmux session: show it in a new tab.
+      openNew(deck.terminal, id, `exec ${sq(tmuxBin())} attach -t ${sq(`=${bound.tmuxSession}`)}`);
+      return `${id}: attached tmux ${bound.tmuxSession}`;
+    }
     return `${id}: focused ${bound.cli} (pid ${bound.pid})`;
   }
-  const { command } = deck.clis[agent.cli]!;
-  if (!installed(command)) throw new PressError(`${command} isn't installed`);
+  const { command, install_url } = deck.clis[agent.cli]!;
+  if (!installed(command)) {
+    if (install_url) {
+      execFileSync('/usr/bin/open', [install_url]);
+      return `${command} isn't installed: opened ${install_url}`;
+    }
+    throw new PressError(`${command} isn't installed`);
+  }
   const cwd = expandHome(agent.cwd);
   const line = deck.launch === 'tmux' ? attachCommand(id, cwd, command) : `cd ${sq(cwd)} && ${command}`;
   openNew(deck.terminal, id, line);
@@ -81,13 +91,15 @@ export function press(deck: DeckConfig, slot: number): string {
         const { id, session } = activeSession(deck);
         // Typing into an open permission menu could pick an option: approve/reject first.
         if (agentState(readState(), id) === 'needs_approval') throw new PressError(`${id} is waiting for approval`);
-        if (key.text) sendText(session, key.text);
+        if (key.text) sendText(session, key.text, key.enter !== false);
         else sendKeys(session, key.keys!);
         return `${id}: sent`;
       }
       case 'open_app':
-        execFileSync('/usr/bin/open', ['-a', key.app]);
-        return `opened ${key.app}`;
+        if (spawnSync('/usr/bin/open', ['-a', key.app], { stdio: 'ignore' }).status === 0) return `opened ${key.app}`;
+        if (!key.url) throw new PressError(`${key.app} isn't installed`);
+        execFileSync('/usr/bin/open', [key.url]);
+        return `${key.app} isn't installed: opened ${key.url}`;
       case 'open_url':
         execFileSync('/usr/bin/open', [key.url]);
         return `opened ${key.url}`;

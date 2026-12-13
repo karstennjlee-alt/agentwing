@@ -84,7 +84,7 @@ try {
     const b = after.split('\n');
     assert.equal(a.length, b.length);
     const changed = a.map((l, i) => [l, b[i]]).filter(([x, y]) => x !== y);
-    assert.deepEqual(changed, [['  15: { type: send, text: /clear, label: clear }', '  15: { type: open_app, app: Safari, label: Safari }']]);
+    assert.deepEqual(changed, [['  15: { type: send, text: /clear, enter: false, label: clear }', '  15: { type: open_app, app: Safari, label: Safari }']]);
     assert.deepEqual(commentLines(after), commentLines(before));
     assert.ok(existsSync(join(home, 'render', 'key-15.png')), 'renderAll wrote key images');
     assert.ok(existsSync(join(home, 'native', 'key-15.bmp')));

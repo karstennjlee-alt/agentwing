@@ -20,6 +20,8 @@ const line = z
   .max(200)
   .regex(/^[^\n\r\t\x00-\x1f]*$/, 'must be one line of plain text');
 
+const httpUrl = z.string().url().regex(/^https?:\/\//, 'http(s) only');
+
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
 
 const common = {
@@ -32,10 +34,23 @@ export const keySchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('agent'), agent: agentId, ...common }),
   z.object({ type: z.literal('preset'), preset: z.enum(['approve', 'reject', 'interrupt']), ...common }),
   z
-    .object({ type: z.literal('send'), text: line.optional(), keys: z.array(tmuxKey).min(1).max(8).optional(), ...common })
+    .object({
+      type: z.literal('send'),
+      text: line.optional(),
+      /** text only: press Enter after typing (false leaves it in the prompt to edit or run). */
+      enter: z.boolean().optional(),
+      keys: z.array(tmuxKey).min(1).max(8).optional(),
+      ...common,
+    })
     .refine((k) => !!k.text !== !!k.keys, 'a send key needs exactly one of text or keys'),
-  z.object({ type: z.literal('open_app'), app: z.string().min(1).max(80).regex(/^[^/\n]+$/), ...common }),
-  z.object({ type: z.literal('open_url'), url: z.string().url().regex(/^https?:\/\//, 'http(s) only'), ...common }),
+  z.object({
+    type: z.literal('open_app'),
+    app: z.string().min(1).max(80).regex(/^[^/\n]+$/),
+    /** Opened instead when the app isn't installed (e.g. its web version). */
+    url: httpUrl.optional(),
+    ...common,
+  }),
+  z.object({ type: z.literal('open_url'), url: httpUrl, ...common }),
   z.object({ type: z.literal('shortcut'), shortcut: z.string().min(1).max(80), ...common }),
   z.object({ type: z.literal('empty'), ...common }),
 ]);
@@ -46,6 +61,8 @@ const cliSchema = z.object({
   approve: z.array(tmuxKey).min(1),
   reject: z.array(tmuxKey).min(1),
   interrupt: z.array(tmuxKey).min(1),
+  /** Opened when an agent key would start this CLI but it isn't installed. */
+  install_url: httpUrl.optional(),
 });
 
 const agentSchema = z.object({

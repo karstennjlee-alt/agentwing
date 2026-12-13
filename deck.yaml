@@ -28,16 +28,19 @@ agents:
 clis:
   claude:
     command: claude
+    install_url: "https://docs.anthropic.com/en/docs/claude-code"
     approve: [Enter] # the permission menu opens on "Yes"; Enter picks it
     reject: [Escape]
     interrupt: [Escape]
   codex:
     command: codex
+    install_url: "https://github.com/openai/codex"
     approve: ["y"]
     reject: [Escape]
     interrupt: [Escape]
   gemini:
     command: gemini
+    install_url: "https://github.com/google-gemini/gemini-cli"
     approve: [Enter]
     reject: [Escape]
     interrupt: [Escape]
@@ -45,8 +48,10 @@ clis:
 # Allowed key types:
 #   agent     select an agent and focus (or open) its session
 #   preset    approve | reject | interrupt — sent to the active agent
-#   send      text (typed, then Enter) or keys (tmux key names) to the active agent
-#   open_app  launch or focus a macOS app      open_url  open a URL
+#   send      text or keys (tmux key names) to the active agent; text is followed by
+#             Enter unless `enter: false` (then it waits in the prompt for you)
+#   open_app  launch or focus a macOS app; `url:` opens instead if it isn't installed
+#   open_url  open a URL
 #   shortcut  run a macOS Shortcuts shortcut by name
 # Optional on any key: label, icon ("app:<App Name>", "si:<simple-icons slug>",
 # "file:<path>"), style: color | monochrome.
@@ -56,13 +61,14 @@ keys:
   3: { type: agent, agent: agent3 }
   4: { type: preset, preset: approve, label: Approve }
   5: { type: preset, preset: interrupt, label: Esc }
-  6: { type: open_app, app: Google Chrome, label: Chrome }
+  6: { type: open_app, app: Google Chrome, label: Chrome, url: "https://www.google.com/chrome/" }
   7: { type: open_app, app: Visual Studio Code, label: VS Code }
   8: { type: open_app, app: Xcode }
   9: { type: open_app, app: Terminal }
   10: { type: send, text: /compact, label: compact }
   11: { type: send, keys: [C-c], label: Ctrl+C }
   12: { type: send, text: /model, label: model }
-  13: { type: open_app, app: Spotify }
+  13: { type: open_app, app: Spotify, url: "https://open.spotify.com" }
   14: { type: open_url, url: "https://github.com", label: GitHub, icon: "si:github" }
-  15: { type: send, text: /clear, label: clear }
+  # /clear is typed but not run (enter: false): press Enter yourself to confirm.
+  15: { type: send, text: /clear, enter: false, label: clear }

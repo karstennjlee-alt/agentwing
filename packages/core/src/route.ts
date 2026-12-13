@@ -164,14 +164,15 @@ export function keyBytes(k: string): string {
 // ── Routing ────────────────────────────────────────────────────────────────────
 const APP_NAME: Partial<Record<Session['host'], string>> = { ghostty: 'Ghostty', vscode: 'Visual Studio Code', cursor: 'Cursor' };
 
-export function focus(s: Session): void {
+/** Bring the session's tab forward; false when it isn't shown anywhere (a detached tmux session). */
+export function focus(s: Session): boolean {
   switch (s.host) {
     case 'terminal':
       osa(TERMINAL_FOCUS, s.tty);
-      return;
+      return true;
     case 'iterm':
       osa(ITERM_FOCUS, s.tty);
-      return;
+      return true;
     case 'tmux': {
       // The pane's tty is not a tab: select the pane, then bring forward the tab of a
       // terminal attached to its session (Terminal or iTerm, matched by the client's tty).
@@ -183,18 +184,19 @@ export function focus(s: Session): void {
         for (const script of scripts) {
           try {
             osa(script, tty);
-            return;
+            return true;
           } catch {
             /* not this app */
           }
         }
       }
-      return;
+      return false;
     }
     default: {
       const app = APP_NAME[s.host];
       if (!app) throw new RouteError(`can't focus a ${s.host} session`);
       execFileSync('/usr/bin/open', s.cwd && s.host !== 'ghostty' ? ['-a', app, s.cwd] : ['-a', app]);
+      return true;
     }
   }
 }
@@ -203,18 +205,20 @@ function noKeys(s: Session): never {
   throw new RouteError(`${s.cli} in ${APP_NAME[s.host] ?? s.host} can't receive keys safely — run it inside tmux, Terminal or iTerm`);
 }
 
-/** Type one line of text, then Enter. */
-export function sendText(s: Session, text: string): void {
+/** Type one line of text, then Enter unless `enter` is false. */
+export function sendText(s: Session, text: string, enter = true): void {
   switch (s.host) {
     case 'tmux':
       execFileSync(tmuxBin(), ['send-keys', '-t', s.pane!, '-l', text]);
-      execFileSync(tmuxBin(), ['send-keys', '-t', s.pane!, 'Enter']);
+      if (enter) execFileSync(tmuxBin(), ['send-keys', '-t', s.pane!, 'Enter']);
       return;
     case 'iterm':
-      osa(ITERM_WRITE, s.tty, text, '1');
+      osa(ITERM_WRITE, s.tty, text, enter ? '1' : '0');
       return;
     case 'terminal':
-      osa(TERMINAL_TEXT, s.tty, text);
+      // `do script` always ends with Return; without one, type it (needs Accessibility).
+      if (enter) osa(TERMINAL_TEXT, s.tty, text);
+      else terminalKeys(s.tty, [text]);
       return;
     default:
       noKeys(s);
