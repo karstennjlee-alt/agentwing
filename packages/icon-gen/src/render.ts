@@ -4,6 +4,7 @@
 // what actually changed.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
   agentState,
@@ -261,15 +262,40 @@ export function stripSvg(deck: DeckConfig, state: DeckState): string {
   }
   const agent = shownAgent(deck, state, id);
   const st = agentState(state, id);
+  // Middle zone: the session's title, wrapped onto up to three lines.
+  const lines = wrapWords(agentTitle(deck, state, id), 10, 3);
+  const top = 95 + 47.5 - ((lines.length - 1) * 18) / 2 + 5;
+  const title = lines.map((l, i) => text(l, 47.5, top + i * 18, 14, deck.theme.foreground, { weight: 'bold' })).join('');
   return svgDoc(
     STRIP_W,
     STRIP_H,
     bg,
     `${mascot(agent, st, 6, 14, 83, 67)}
-${text(sessionTag(agent), 47.5, 95 + 66, 50, agent.color, { weight: 'bold' })}
-${text(STATUS_WORD[st], 47.5, 190 + 52, 28, STATUS_COLOR[st], { weight: 'bold' })}
-${text(agent.label, 47.5, 190 + 78, 13, muted)}`,
+${title}
+${text(AGENT_WORD[st], 47.5, 190 + 50, 16, st === 'idle' ? LABEL : STATUS_COLOR[st], { weight: 'bold' })}
+${text(state.bindings[id]?.title && state.bindings[id]?.cwd ? basename(state.bindings[id]!.cwd!).slice(0, 14) : '', 47.5, 190 + 74, 11, muted)}`,
   );
+}
+
+/** Greedy word wrap to at most `max` lines of ~`width` characters, with … when cut. */
+function wrapWords(s: string, width: number, max: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (let w of s.trim().split(/\s+/)) {
+    if (w.length > width) w = `${w.slice(0, width - 1)}…`;
+    if (!cur) cur = w;
+    else if (`${cur} ${w}`.length <= width) cur = `${cur} ${w}`;
+    else {
+      out.push(cur);
+      cur = w;
+      if (out.length === max) {
+        out[max - 1] = `${out[max - 1]!.slice(0, width - 1)}…`;
+        return out;
+      }
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
 }
 
 function writeIfChanged(file: string, bytes: Uint8Array): boolean {
@@ -359,7 +385,14 @@ function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): 
 export function renderAll(deck: DeckConfig, state: DeckState): number {
   let changed = 0;
   let nativeChanged = false;
-  const anim: Record<string, { frames: string[]; fps: number; until: number | null }> = {};
+  const anim: Record<string, { frames: string[]; fps: number; until: number | null; sig: string }> = {};
+  // A fingerprint of a slot's frames: the plugin caches frames, so anim.json must change
+  // whenever their pixels do (file names alone stay the same).
+  const sigOf = (bufs: Uint8Array[]): string => {
+    const h = createHash('sha1');
+    for (const b of bufs) h.update(b);
+    return h.digest('hex').slice(0, 16);
+  };
   const frameFile = (slot: number, f: number): string => join(paths.native, 'anim', `key-${pad2(slot)}-${f}.bmp`);
   for (let slot = 1; slot <= 15; slot++) {
     // 144 px PNG for the Elgato app (fallback, and what the app's own UI shows) …
@@ -374,20 +407,16 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
     const key = keyAt(deck, slot);
     if (key.type !== 'agent') continue;
     if (isDancing(state, key.agent)) {
-      const frames = [0, 1, 2, 3].map((f) => {
-        writeIfChanged(frameFile(slot, f), rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
-        return frameFile(slot, f);
-      });
-      anim[pad2(slot)] = { frames, fps: DANCE_FPS, until: state.dancing!.until };
+      const bmps = [0, 1, 2, 3].map((f) => rgbaToBmp(rasterize(keySvg(deck, state, slot, NATIVE_SIZE, f)).pixels, NATIVE_SIZE, NATIVE_SIZE));
+      const frames = bmps.map((b, f) => (writeIfChanged(frameFile(slot, f), b), frameFile(slot, f)));
+      anim[pad2(slot)] = { frames, fps: DANCE_FPS, until: state.dancing!.until, sig: sigOf(bmps) };
       continue;
     }
     const scroll = marquee(deck, state, slot, key.agent);
     if (scroll) {
-      const frames = scroll.map((px, f) => {
-        writeIfChanged(frameFile(slot, f), rgbaToBmp(px, NATIVE_SIZE, NATIVE_SIZE));
-        return frameFile(slot, f);
-      });
-      anim[pad2(slot)] = { frames, fps: MARQUEE_FPS, until: null };
+      const bmps = scroll.map((px) => rgbaToBmp(px, NATIVE_SIZE, NATIVE_SIZE));
+      const frames = bmps.map((b, f) => (writeIfChanged(frameFile(slot, f), b), frameFile(slot, f)));
+      anim[pad2(slot)] = { frames, fps: MARQUEE_FPS, until: null, sig: sigOf(bmps) };
     }
   }
   writeIfChanged(join(paths.native, 'anim.json'), Buffer.from(JSON.stringify({ v: 2, slots: anim })));
