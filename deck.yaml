@@ -73,7 +73,7 @@ keys:
   5: { type: agent, agent: agent5 }
   # Middle row: commands to the selected session.
   6: { type: preset, preset: approve, label: Approve }
-  7: { type: preset, preset: interrupt, label: Esc }
+  7: { type: preset, preset: interrupt, label: Stop }
   8: { type: send, text: /compact, label: compact }
   9: { type: send, text: /model, label: model }
   # /clear can't be undone: press twice to send it (confirm: true).

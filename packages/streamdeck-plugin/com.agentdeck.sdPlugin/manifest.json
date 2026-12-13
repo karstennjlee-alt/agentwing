@@ -56,7 +56,7 @@
       ]
     },
     {
-      "Name": "Esc (Stop)",
+      "Name": "Stop",
       "UUID": "com.agentdeck.esc",
       "Icon": "imgs/actions/esc",
       "Tooltip": "Stop the selected session.",

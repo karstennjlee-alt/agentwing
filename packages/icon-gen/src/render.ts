@@ -250,10 +250,10 @@ function presetKey(deck: DeckConfig, state: DeckState, key: Extract<KeyConfig, {
   const st = state.active ? agentState(state, state.active) : 'offline';
   const label = key.label ?? key.preset;
   if (key.preset === 'interrupt') {
+    // Stop: a stop square in a ring, lit red while the session is working (when it matters).
     const on = st === 'thinking' || st === 'needs_approval';
-    const c = on ? fg : muted;
-    return `<rect x="34" y="34" width="76" height="58" rx="12" fill="none" stroke="${c}" stroke-width="3"/>
-${text('esc', 72, 73, 28, c, { font: MONO, weight: 'bold' })}${caption(label)}`;
+    const ring = on ? `<circle cx="72" cy="64" r="40" fill="#E5484D"/>` : `<circle cx="72" cy="64" r="38" fill="none" stroke="${muted}" stroke-width="5"/>`;
+    return `${ring}<rect x="56" y="48" width="32" height="32" rx="6" fill="${on ? '#FFFFFF' : muted}"/>${caption(label === 'interrupt' ? 'Stop' : label, on ? fg : LABEL)}`;
   }
   const waiting = st === 'needs_approval';
   const tint = key.preset === 'approve' ? '#46A758' : '#E5484D';
