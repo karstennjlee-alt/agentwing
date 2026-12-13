@@ -1,0 +1,21 @@
+{
+  "name": "@agentdeck/mcp-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "agentdeck-mcp": "dist/agentdeck-mcp.mjs"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/agentdeck-mcp.mjs --external:@resvg/resvg-js --external:simple-icons --banner:js=\"#!/usr/bin/env node\nimport { createRequire as __mcpRequire } from 'node:module'; const require = __mcpRequire(import.meta.url);\"",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@agentdeck/core": "*",
+    "@agentdeck/icon-gen": "*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}
