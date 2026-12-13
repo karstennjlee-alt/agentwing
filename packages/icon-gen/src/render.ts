@@ -169,6 +169,13 @@ const pick = (seed: string, n: number): number => [...seed].reduce((h, c) => (h 
 /** The dance an agent does: the one asked for, else the theme's; "random" picks one per dance. */
 export function danceMotion(deck: DeckConfig, mascotName: string, style: string, seed = ''): Motion {
   let name = style;
+  if (name.startsWith('idle:')) {
+    // A showcase of an idle animation on demand (agentdeck dance <secs> idle:<name>).
+    const anim = IDLE[name.slice(5)];
+    const frames = anim?.frames(mascotName);
+    if (anim && frames) return { frames, fps: anim.fps, fx: 'none' };
+    name = 'haidilao';
+  }
   if (name === 'random') {
     const all = ['haidilao', ...Object.keys(EXTRA_DANCES)];
     name = all[pick(seed, all.length)]!;

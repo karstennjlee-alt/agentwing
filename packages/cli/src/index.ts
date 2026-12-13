@@ -137,7 +137,7 @@ function main(argv: string[]): number {
         // agentdeck dance [seconds] [dance] [agent…] — the theme's dance, every agent by default.
         const deck = loadDeck();
         const rest = args.slice(1);
-        const style = rest.find((a) => (DANCES as readonly string[]).includes(a));
+        const style = rest.find((a) => (DANCES as readonly string[]).includes(a) || /^idle:[a-z]+$/.test(a));
         const who = rest.filter((a) => a !== style);
         const agents = who.length ? who : Object.keys(deck.agents);
         const secs = Math.min(60, Math.max(1, Number(args[0]) || 8));
