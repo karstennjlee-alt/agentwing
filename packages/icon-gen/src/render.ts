@@ -46,9 +46,23 @@ export const STATUS_WORD: Record<AgentState, string> = {
   done: 'DONE',
 };
 
-const FONT_FILES = ['/System/Library/Fonts/HelveticaNeue.ttc', '/System/Library/Fonts/Menlo.ttc'].filter((f) => existsSync(f));
-const SANS = 'Helvetica Neue';
-const MONO = 'Menlo';
+/** Font name in deck.yaml → its family and file (all in macOS). */
+const FONT_FAMILY: Record<string, { family: string; file: string }> = {
+  helvetica: { family: 'Helvetica Neue', file: 'HelveticaNeue.ttc' },
+  avenir: { family: 'Avenir Next', file: 'Avenir Next.ttc' },
+  'sf-compact': { family: '.SF Compact', file: 'SFCompact.ttf' },
+  menlo: { family: 'Menlo', file: 'Menlo.ttc' },
+};
+const FONT_FILES = Object.values(FONT_FAMILY)
+  .map((f) => `/System/Library/Fonts/${f.file}`)
+  .filter((f) => existsSync(f));
+/** The fonts of the deck being drawn (set from deck.theme by useFonts). */
+let SANS = 'Helvetica Neue';
+let MONO = 'Menlo';
+function useFonts(deck: DeckConfig): void {
+  SANS = FONT_FAMILY[deck.theme.font]?.family ?? 'Helvetica Neue';
+  MONO = FONT_FAMILY[deck.theme.command_font]?.family ?? 'Menlo';
+}
 
 /** Key captions: bold and bright enough to read on a 95 px panel. */
 const LABEL = '#B4B4BC';
@@ -67,7 +81,7 @@ let ResvgCtor: typeof import('@resvg/resvg-js').Resvg | null = null;
 
 function rasterize(svg: string): { png: Buffer; pixels: Uint8Array; width: number; height: number } {
   ResvgCtor ??= (createRequire(import.meta.url)('@resvg/resvg-js') as typeof import('@resvg/resvg-js')).Resvg;
-  const img = new ResvgCtor(svg, { font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: SANS } }).render();
+  const img = new ResvgCtor(svg, { font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: 'Helvetica Neue' } }).render();
   return { png: img.asPng(), pixels: img.pixels, width: img.width, height: img.height };
 }
 
@@ -210,6 +224,7 @@ export const isDancing = (state: DeckState, id: string, now = Date.now()): boole
   !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
 
 export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame = 0, title: 'static' | 'none' = 'static'): string {
+  useFonts(deck);
   scale = size / KEY_SIZE;
   frameNow = frame;
   const { background: bg } = deck.theme;
@@ -254,6 +269,7 @@ export function sessionTag(agent: AgentConfig): string {
 }
 
 export function stripSvg(deck: DeckConfig, state: DeckState): string {
+  useFonts(deck);
   scale = 1;
   const { background: bg, muted } = deck.theme;
   const id = state.active && deck.agents[state.active] ? state.active : null;
@@ -316,7 +332,7 @@ const MARQUEE_GAP = 24; // native px between the end of the title and its next s
 /** A title drawn once as a wide strip at native size, with its ink width. Cached. */
 const strips = new Map<string, { pixels: Uint8Array; width: number; height: number; ink: number }>();
 function titleStrip(title: string, fill: string, bgColor: string): { pixels: Uint8Array; width: number; height: number; ink: number } {
-  const k = `${title}\u0000${fill}\u0000${bgColor}`;
+  const k = `${title}\u0000${fill}\u0000${bgColor}\u0000${SANS}`;
   const hit = strips.get(k);
   if (hit) return hit;
   const s = NATIVE_SIZE / KEY_SIZE;
@@ -354,6 +370,7 @@ function titleFits(deck: DeckConfig, title: string): boolean {
 }
 
 function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string): Uint8Array[] | null {
+  useFonts(deck);
   const title = agentTitle(deck, state, id);
   if (titleFits(deck, title)) return null;
   const s = NATIVE_SIZE / KEY_SIZE;

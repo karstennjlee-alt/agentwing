@@ -22,6 +22,9 @@ const line = z
 
 const httpUrl = z.string().url().regex(/^https?:\/\//, 'http(s) only');
 
+/** Fonts the key renderer can use (all ship with macOS). */
+export const FONTS = ['helvetica', 'avenir', 'sf-compact', 'menlo'] as const;
+
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
 
 const common = {
@@ -80,7 +83,15 @@ export type AgentConfig = z.infer<typeof agentSchema>;
 export const deckSchema = z
   .object({
     version: z.literal(1),
-    theme: z.object({ background: hex, foreground: hex, muted: hex }),
+    theme: z.object({
+      background: hex,
+      foreground: hex,
+      muted: hex,
+      /** Titles, labels and status words. */
+      font: z.enum(FONTS).default('helvetica'),
+      /** Command keys (/compact …). */
+      command_font: z.enum(FONTS).default('menlo'),
+    }),
     terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
     /** How an agent key starts a new session: a plain terminal tab, or inside tmux. */
     launch: z.enum(['terminal', 'tmux']).default('terminal'),

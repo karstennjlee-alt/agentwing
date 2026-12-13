@@ -18,6 +18,8 @@ import {
   PressError,
   dance,
   setDeckKey,
+  setThemeValue,
+  FONTS,
   addAgent,
   discover,
   handleHook,
@@ -145,6 +147,20 @@ function main(argv: string[]): number {
         }
         return 0;
       }
+      case 'font': {
+        // agentdeck font <labels font> [command font] — helvetica | avenir | sf-compact | menlo
+        if (!args[0]) {
+          const t = loadDeck().theme;
+          console.log(`font: ${t.font}  command_font: ${t.command_font}  (choices: ${FONTS.join(', ')})`);
+          return 0;
+        }
+        for (const f of args.slice(0, 2)) if (!(FONTS as readonly string[]).includes(f)) throw new PressError(`unknown font ${f} — choose ${FONTS.join(', ')}`);
+        setThemeValue('font', args[0]);
+        if (args[1]) setThemeValue('command_font', args[1]);
+        render();
+        console.log(`font ${args[0]}${args[1] ? `, commands ${args[1]}` : ''}`);
+        return 0;
+      }
       case 'sessions':
         for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
         return 0;
@@ -179,7 +195,7 @@ function main(argv: string[]): number {
         doctor();
         return 0;
       default:
-        console.log('usage: agentdeck <init|render|sync|sessions|dance|set-key|press|select|state|hook|hooks-config|status|doctor>');
+        console.log('usage: agentdeck <init|render|sync|sessions|dance|set-key|font|press|select|state|hook|hooks-config|status|doctor>');
         return cmd ? 1 : 0;
     }
   } catch (e) {

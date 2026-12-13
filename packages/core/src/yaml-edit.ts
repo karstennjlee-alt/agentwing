@@ -110,3 +110,23 @@ export function addAgent(cli = 'claude', file = paths.deck): string {
   writeAtomic(file, next);
   return id;
 }
+
+/** Set one `theme:` value in deck.yaml (a line under the block-style theme map), validated. */
+export function setThemeValue(name: string, value: string, file = paths.deck): void {
+  const source = readFileSync(file, 'utf8');
+  const lines = source.split('\n');
+  const start = lines.findIndex((l) => /^theme:\s*$/.test(l));
+  if (start < 0) throw new YamlEditError('deck.yaml has no block-style theme: section');
+  let end = start + 1;
+  while (end < lines.length && /^\s+\S/.test(lines[end]!)) end++;
+  const at = lines.slice(start + 1, end).findIndex((l) => new RegExp(`^\\s+${name}:`).test(l));
+  const line = `  ${name}: ${value}`;
+  if (at >= 0) {
+    const old = lines[start + 1 + at]!;
+    const comment = /\s#.*$/.exec(old)?.[0] ?? '';
+    lines[start + 1 + at] = line + comment;
+  } else lines.splice(end, 0, line);
+  const next = lines.join('\n');
+  parseDeck(next);
+  writeAtomic(file, next);
+}
