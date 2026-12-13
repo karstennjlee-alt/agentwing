@@ -35,10 +35,29 @@ function activeSession(deck: DeckConfig): { id: string; session: Session } {
   return { id, session: bindingToSession(b) };
 }
 
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0); // signal 0: only checks the process exists
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export function selectAgent(deck: DeckConfig, id: string): string {
   const agent = deck.agents[id];
   if (!agent) throw new PressError(`unknown agent ${id}`);
-  sync(deck);
+  // Fast path: a session we already know that is still running is focused right away;
+  // the slower rediscovery (ps, lsof, transcripts) runs after.
+  const known = readState().bindings[id];
+  if (known && alive(known.pid)) {
+    updateState((s) => {
+      s.active = id;
+    });
+    const shown = focus(bindingToSession(known));
+    sync(deck);
+    if (shown || !known.tmuxSession) return `${id}: focused ${known.cli} (pid ${known.pid})`;
+  } else sync(deck);
   const bound = readState().bindings[id];
   if (bound) {
     updateState((s) => {

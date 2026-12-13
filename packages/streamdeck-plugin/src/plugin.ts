@@ -170,6 +170,7 @@ class AgentDeckAction extends SingletonAction<Settings> {
   override async onKeyDown(ev: KeyDownEvent<Settings>): Promise<void> {
     const entry = keys.get(ev.action.id);
     if (!entry) return;
+    if (!holdable().has(entry.slot)) return run(entry, 'press', ev.action.device.id);
     clearTimeout(held.get(ev.action.id));
     held.set(
       ev.action.id,
@@ -191,6 +192,14 @@ class AgentDeckAction extends SingletonAction<Settings> {
 }
 
 const HOLD_MS = 500;
+/** Slots with a long-press action, from native/holdable (written by the CLI on render). */
+function holdable(): Set<number> {
+  try {
+    return new Set(readFileSync(join(ROOT, 'native', 'holdable'), 'utf8').split(',').filter(Boolean).map(Number));
+  } catch {
+    return new Set();
+  }
+}
 const held = new Map<string, ReturnType<typeof setTimeout>>();
 
 function run(entry: { act: KeyAction<Settings>; slot: number }, cmd: 'press' | 'hold', device: string): void {

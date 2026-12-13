@@ -24,10 +24,14 @@ const TERMINAL_FOCUS = `
 on run argv
   set t to item 1 of argv
   tell application "Terminal"
-    repeat with w in windows
-      repeat with tb in tabs of w
-        if tty of tb is t then
-          set selected of tb to true
+    -- one Apple Event for every tab's tty, instead of one per tab
+    set ttys to tty of every tab of every window
+    repeat with i from 1 to count of ttys
+      set row to item i of ttys
+      repeat with j from 1 to count of row
+        if item j of row is t then
+          set w to window i
+          set selected of tab j of w to true
           set index of w to 1
           activate
           return "ok"

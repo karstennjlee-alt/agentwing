@@ -19,6 +19,7 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  writeAtomic,
   hold,
   updateState,
   FONTS,
@@ -42,7 +43,13 @@ const self = realpathSync(fileURLToPath(import.meta.url));
 const repoRoot = resolve(dirname(self), '../../..');
 
 function render(): number {
-  return renderAll(loadDeck(), readState());
+  const deck = loadDeck();
+  // Keys whose long press does something else (app keys quit their app): the plugin waits
+  // for the release only on these, and acts on every other key as soon as it goes down.
+  const holdable = Object.entries(deck.keys).filter(([, k]) => k.type === 'open_app').map(([n]) => n).join(',');
+  const file = join(paths.native, 'holdable');
+  if (!existsSync(file) || readFileSync(file, 'utf8') !== holdable) writeAtomic(file, holdable);
+  return renderAll(deck, readState());
 }
 
 function readStdin(): string {

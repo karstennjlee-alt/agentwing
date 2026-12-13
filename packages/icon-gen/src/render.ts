@@ -214,8 +214,13 @@ ${text(key.text ?? '', 72, 62, Math.min(34, Math.floor(124 / ((key.text ?? '').l
 ${text('press again', 72, 104, 20, '#E5B566', { weight: 'bold' })}`;
   }
   const big = key.text ?? key.keys!.map(glyphFor).join(' ');
-  // Menlo is 0.6 em per character: fill ~136 of the 144 units, capped for short labels.
-  const size = Math.min(50, Math.floor(136 / (big.length * 0.6)));
+  // One size for every command on the deck, set by the longest, so /model and /compact
+  // match. Menlo is 0.6 em per character: the longest fills ~136 of the 144 units.
+  const longest = Math.max(
+    big.length,
+    ...Object.values(deck.keys).flatMap((k) => (k.type === 'send' && k.text ? [k.text.length] : [])),
+  );
+  const size = Math.min(50, Math.floor(136 / (longest * 0.6)));
   const sub = key.label && key.text?.replace(/^\//, '') !== key.label ? caption(key.label) : '';
   return `${text(big, 72, sub ? 78 : 84, size, fg, { font: MONO, weight: 'bold' })}${sub}`;
 }
