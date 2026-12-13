@@ -14,6 +14,8 @@ theme:
 terminal: terminal
 # How an agent key starts a new session: terminal (a plain tab) | tmux
 launch: terminal
+# Also show Claude desktop app sessions on the agent keys (shown only: they can't take commands)
+desktop_sessions: false
 
 # Three agent keys. Running CLIs (claude, codex, gemini, aider, …) in any terminal show up
 # here on their own, oldest first; pressing an empty agent key starts its `cli` in `cwd`.

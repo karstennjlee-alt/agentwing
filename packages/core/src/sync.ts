@@ -92,7 +92,7 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
 export function sync(deck: DeckConfig): boolean {
   return updateState((s) => {
     const known = new Map(Object.values(s.bindings).map((b) => [b.pid, b]));
-    const sessions = discover((pid) => known.get(pid)?.cwd);
+    const sessions = discover((pid) => known.get(pid)?.cwd).filter((x) => deck.desktop_sessions || x.host !== 'desktop');
     for (const x of sessions) {
       // Desktop sessions name their session id; terminal ones learn their transcript from hooks.
       x.transcript ??= (x.sessionId ? transcriptFor(x.sessionId) : null) ?? known.get(x.pid)?.transcript;
