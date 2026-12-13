@@ -6,6 +6,7 @@
 //   agentdeck state <agent> <st>   set an agent's state (offline|idle|thinking|needs_approval|done)
 //   agentdeck hook [event]         agent lifecycle hook; reads the hook JSON on stdin
 //   agentdeck hooks-config         print the Claude Code hooks block for ~/.claude/settings.json
+//   agentdeck codex-notify <json>  Codex `notify` program: a finished turn marks its agent done
 //   agentdeck sync                 bind running agent CLIs to agent keys; re-render on change
 //   agentdeck dance [secs] [agent…] make the mascots dance (they also do when a task finishes)
 //   agentdeck sessions             list the agent CLIs found running (read-only)
@@ -19,6 +20,7 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  keyAt,
   runningApps,
   follow,
   writeAtomic,
@@ -35,14 +37,16 @@ import {
   readState,
   selectAgent,
   setAgentState,
-  tmuxBin,
   type AgentState,
   type HookPayload,
 } from '@agentdeck/core';
 import { renderAll } from '@agentdeck/icon-gen';
+import { doctor, stableNode } from './doctor';
 
 const self = realpathSync(fileURLToPath(import.meta.url));
 const repoRoot = resolve(dirname(self), '../../..');
+
+const FLASH_MS = 450;
 
 function render(): number {
   const deck = loadDeck();
@@ -81,29 +85,10 @@ function init(): void {
   }
   // Absolute node + script paths: the Stream Deck app and hooks run with a minimal PATH.
   const shim = join(paths.bin, 'agentdeck');
-  writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${self}" "$@"\n`);
+  writeFileSync(shim, `#!/bin/sh\nexec "${stableNode()}" "${self}" "$@"\n`);
   chmodSync(shim, 0o755);
   console.log(`installed ${shim}`);
   console.log(`rendered ${render()} file(s)`);
-}
-
-function doctor(): void {
-  const check = (ok: boolean, what: string): void => console.log(`${ok ? '✔' : '✘'} ${what}`);
-  check(existsSync(tmuxBin()), `tmux (${tmuxBin()})`);
-  let deckOk = true;
-  try {
-    loadDeck();
-  } catch (e) {
-    deckOk = false;
-    console.log((e as Error).message);
-  }
-  check(deckOk, `deck.yaml (${paths.deck})`);
-  check(existsSync(join(paths.bin, 'agentdeck')), 'bin shim (run `agentdeck init`)');
-  const plugin = join(process.env.HOME ?? '', 'Library/Application Support/com.elgato.StreamDeck/Plugins/com.agentdeck.sdPlugin');
-  check(existsSync(plugin), 'Stream Deck plugin linked');
-  for (const x of discover()) console.log(`  ${x.cli} pid ${x.pid} on ${x.tty} in ${x.host} — ${x.cwd ?? '?'}`);
-  const state = readState();
-  for (const [id, b] of Object.entries(state.bindings)) console.log(`  ${id} → ${b.cli} pid ${b.pid} (${b.host})`);
 }
 
 function main(argv: string[]): number {
@@ -120,7 +105,11 @@ function main(argv: string[]): number {
       case 'hold': {
         const slot = Number(args[0]);
         if (!Number.isInteger(slot) || slot < 1 || slot > 15) throw new PressError(`usage: agentdeck ${cmd} <1-15>`);
-        const result = (cmd === 'hold' ? hold : press)(loadDeck(), slot);
+        const deck = loadDeck();
+        const result = (cmd === 'hold' ? hold : press)(deck, slot);
+        // A short ring on the key says "done" (agent keys show it by becoming active).
+        const kind = keyAt(deck, slot).type;
+        if (kind !== 'agent' && kind !== 'empty') updateState((st) => void (st.flash = { slot, until: Date.now() + FLASH_MS }));
         render();
         console.log(result);
         return 0;
@@ -242,6 +231,16 @@ function main(argv: string[]): number {
         }
         return 0;
       }
+      case 'codex-notify': {
+        // Codex runs `notify` with one JSON argument after each turn; never fail or print.
+        try {
+          const payload = JSON.parse(args[args.length - 1] ?? '{}') as { type?: string };
+          if (payload.type === 'agent-turn-complete' && handleHook(loadDeck(), 'Stop', {})) render();
+        } catch {
+          /* ignore */
+        }
+        return 0;
+      }
       case 'hooks-config':
         console.log(JSON.stringify(hooksConfig(), null, 2));
         return 0;
@@ -249,10 +248,9 @@ function main(argv: string[]): number {
         console.log(JSON.stringify(readState(), null, 2));
         return 0;
       case 'doctor':
-        doctor();
-        return 0;
+        return doctor(HOOK_EVENTS, repoRoot);
       default:
-        console.log('usage: agentdeck <init|render|sync|sessions|dance|set-key|font|press|select|state|hook|hooks-config|status|doctor>');
+        console.log('usage: agentdeck <init|render|sync|sessions|dance|set-key|font|press|select|state|hook|hooks-config|codex-notify|status|doctor>');
         return cmd ? 1 : 0;
     }
   } catch (e) {

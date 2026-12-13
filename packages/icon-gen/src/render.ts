@@ -549,6 +549,15 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
     }
     // Animated keys also get frames in native/anim; the plugin flips through them.
     const key = keyAt(deck, slot);
+    if (state.flash?.slot === slot && Date.now() < state.flash.until) {
+      // Just pressed: one frame with a bright ring, shown until the flash ends.
+      const ring = `<rect x="4" y="4" width="136" height="136" rx="22" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-width="6"/></svg>`;
+      const svg = keySvg(deck, state, slot, NATIVE_SIZE).replace(/<\/svg>$/, ring);
+      const bmp = rgbaToBmp(rasterize(svg).pixels, NATIVE_SIZE, NATIVE_SIZE);
+      writeIfChanged(frameFile(slot, 0), bmp);
+      anim[pad2(slot)] = { frames: [frameFile(slot, 0)], fps: 1, until: state.flash.until, sig: sigOf([bmp]) };
+      continue;
+    }
     if (key.type !== 'agent') continue;
     if (isDancing(state, key.agent)) {
       const count = danceFrames(shownAgent(deck, state, key.agent).mascot, deck.theme.dance).length;
