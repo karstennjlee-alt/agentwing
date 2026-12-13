@@ -65,7 +65,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
     });
     if (!focus(bindingToSession(bound)) && bound.tmuxSession) {
       // A detached tmux session: show it in a new tab.
-      openNew(deck.terminal, id, `exec ${sq(tmuxBin())} attach -t ${sq(`=${bound.tmuxSession}`)}`);
+      openNew(deck.terminal, id, `exec ${sq(tmuxBin())} attach -t ${sq(`=${bound.tmuxSession}`)}`, deck.open_in);
       return `${id}: attached tmux ${bound.tmuxSession}`;
     }
     return `${id}: focused ${bound.cli} (pid ${bound.pid})`;
@@ -80,7 +80,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
   }
   const cwd = expandHome(agent.cwd);
   const line = deck.launch === 'tmux' ? attachCommand(id, cwd, command) : `cd ${sq(cwd)} && ${command}`;
-  openNew(deck.terminal, id, line);
+  openNew(deck.terminal, id, line, deck.open_in);
   updateState((s) => {
     s.active = id;
     s.pending = { agent: id, at: Date.now() };

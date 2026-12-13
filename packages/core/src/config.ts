@@ -113,6 +113,8 @@ export const deckSchema = z
       dance_bpm: z.number().min(60).max(200).default(132),
     }),
     terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
+    /** Whether a new session opens in its own window or as a tab in the front window. */
+    open_in: z.enum(['window', 'tab']).default('window'),
     /** How an agent key starts a new session: a plain terminal tab, or inside tmux. */
     launch: z.enum(['terminal', 'tmux']).default('terminal'),
     /** Also show Claude desktop app sessions (they can be shown, not typed into). */

@@ -19,6 +19,9 @@ theme:
 
 # Where new agent sessions open: terminal | iterm | ghostty
 terminal: terminal
+# A new session opens in its own window, or as a tab in that terminal's front window
+# (a tab in Terminal needs the Accessibility permission; without it, a window): window | tab
+open_in: window
 # How an agent key starts a new session: terminal (a plain tab) | tmux
 launch: terminal
 # Also show Claude desktop app sessions on the agent keys (shown only: they can't take commands)
