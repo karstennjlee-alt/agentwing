@@ -17,6 +17,10 @@ export interface Binding {
   cwd: string | null;
   pane?: string;
   tmuxSession?: string;
+  sessionId?: string;
+  transcript?: string;
+  /** The session's title (/rename, or the one Claude Code generated). */
+  title?: string;
 }
 
 export interface DeckState {

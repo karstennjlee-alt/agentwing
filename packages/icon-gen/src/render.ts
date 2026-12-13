@@ -103,8 +103,8 @@ function shownAgent(deck: DeckConfig, state: DeckState, id: string): AgentConfig
   const b = state.bindings[id];
   if (!b) return agent;
   const mascot = b.cli === 'claude' ? (agent.mascot.startsWith('crab') ? agent.mascot : 'crab') : (MASCOT_FOR_CLI[b.cli] ?? 'robot');
-  const folder = b.cwd ? basename(b.cwd) || '/' : agent.label;
-  const label = folder.length > 9 ? `${folder.slice(0, 8)}…` : folder;
+  const name = b.title ?? (b.cwd ? basename(b.cwd) || '/' : agent.label);
+  const label = name.length > 9 ? `${name.slice(0, 8)}…` : name;
   return { ...agent, cli: b.cli, mascot: mascot as AgentConfig['mascot'], label };
 }
 

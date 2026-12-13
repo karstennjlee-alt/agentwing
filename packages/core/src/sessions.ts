@@ -8,10 +8,16 @@ import { tmuxBin } from './tmux';
 
 export const KNOWN_CLIS = ['claude', 'codex', 'gemini', 'aider', 'opencode', 'goose'] as const;
 
-export type Host = 'tmux' | 'terminal' | 'iterm' | 'ghostty' | 'vscode' | 'cursor' | 'unknown';
+export type Host = 'tmux' | 'terminal' | 'iterm' | 'ghostty' | 'vscode' | 'cursor' | 'desktop' | 'unknown';
 
 export interface Session {
   pid: number;
+  /** Claude Code session id, when known (desktop sessions carry it on the command line). */
+  sessionId?: string;
+  /** Its transcript, title and last activity (transcript mtime), when known. */
+  transcript?: string;
+  title?: string;
+  lastActive?: number;
   cli: string;
   /** e.g. /dev/ttys004: the pane's tty for tmux, the tab's tty otherwise. */
   tty: string;
@@ -40,7 +46,7 @@ export function processTable(): Map<number, Proc> {
     if (!m) continue;
     table.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), tty: m[3]!, comm: m[4]!, args: m[4]! });
   }
-  const onTty = [...table.values()].filter((p) => p.tty !== '??' && p.tty !== '-').map((p) => p.pid);
+  const onTty = [...table.values()].filter((p) => (p.tty !== '??' && p.tty !== '-') || isDesktopExe(p.comm)).map((p) => p.pid);
   if (onTty.length > 0) {
     const r = spawnSync('/bin/ps', ['-ww', '-o', 'pid=,args=', '-p', onTty.join(',')], { encoding: 'utf8' });
     for (const line of (r.stdout ?? '').split('\n')) {
@@ -113,7 +119,11 @@ export function discover(knownCwd: (pid: number) => string | null | undefined = 
   let panes: Map<string, { pane: string; session: string }> | null = null;
   const sessions: Session[] = [];
   for (const proc of table.values()) {
-    if (proc.tty === '??' || proc.tty === '-') continue;
+    if (proc.tty === '??' || proc.tty === '-') {
+      const d = desktopSession(proc);
+      if (d) sessions.push({ ...d, cwd: knownCwd(proc.pid) ?? cwdOf(proc.pid) });
+      continue;
+    }
     const cli = cliOf(proc.args);
     if (!cli) continue;
     // A CLI started by another CLI's process (a wrapper, or a subagent) is not a new session.
@@ -123,6 +133,8 @@ export function discover(knownCwd: (pid: number) => string | null | undefined = 
     const host = hostOf(proc.pid, table);
     const cached = knownCwd(proc.pid);
     const session: Session = { pid: proc.pid, cli, tty, host, cwd: cached !== undefined ? cached : cwdOf(proc.pid) };
+    const sid = sessionIdOf(proc.args);
+    if (sid) session.sessionId = sid;
     if (host === 'tmux') {
       panes ??= tmuxPanes();
       const p = panes.get(tty);
@@ -131,4 +143,20 @@ export function discover(knownCwd: (pid: number) => string | null | undefined = 
     sessions.push(session);
   }
   return sessions.sort((a, b) => a.pid - b.pid);
+}
+
+// ── Claude desktop app ─────────────────────────────────────────────────────────
+// The desktop app runs each Code session as its own `claude` process with no terminal,
+// e.g. …/Application Support/Claude/claude-code…/claude.app/Contents/MacOS/claude
+// --output-format stream-json … --resume=<session id>.
+const isDesktopExe = (comm: string): boolean => /\/Application Support\/Claude\/claude-code[^/]*\/.*\/MacOS\/claude$/.test(comm);
+
+/** `--resume <id>` / `--session-id <id>` on a claude command line. */
+const sessionIdOf = (args: string): string | undefined =>
+  /--(?:resume|session-id)[= ]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/.exec(args)?.[1];
+
+function desktopSession(proc: { pid: number; comm: string; args: string }): Omit<Session, 'cwd'> | null {
+  if (!isDesktopExe(proc.comm) || !proc.args.includes('--output-format stream-json')) return null;
+  const id = sessionIdOf(proc.args);
+  return { pid: proc.pid, cli: 'claude', tty: '', host: 'desktop', ...(id ? { sessionId: id } : {}) };
 }

@@ -1,6 +1,10 @@
-// Keep the agent keys in step with the CLIs actually running. Each agent key (agent1…)
-// shows one live session: a tmux session named after the key binds to it; any other
-// session takes the first free key, oldest first. Sessions that end free their key.
+// Keep the agent keys in step with the Claude sessions actually open — in any terminal or
+// in the Claude desktop app. Each agent key shows one live session: a tmux session named
+// after the key binds to it; the rest fill free keys by rank (see rank()). Sessions that
+// end, or are pushed out by busier ones, free their key.
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { DeckConfig } from './config';
 import { frontTty, tmuxClients } from './route';
 import { discover, type Session } from './sessions';
@@ -15,25 +19,44 @@ const toBinding = (s: Session): Binding => ({
   host: s.host,
   cwd: s.cwd,
   ...(s.pane ? { pane: s.pane, tmuxSession: s.tmuxSession } : {}),
+  ...(s.sessionId ? { sessionId: s.sessionId } : {}),
+  ...(s.transcript ? { transcript: s.transcript } : {}),
+  ...(s.title ? { title: s.title } : {}),
 });
 
 export function bindingToSession(b: Binding): Session {
   return { ...b, host: b.host as Session['host'] };
 }
 
+/**
+ * Which sessions get a key, best first: terminal sessions (they can take commands) oldest
+ * first, then Claude desktop sessions, most recently active first.
+ */
+export function rank(sessions: Session[]): Session[] {
+  const term = sessions.filter((x) => x.host !== 'desktop').sort((a, b) => a.pid - b.pid);
+  const desk = sessions.filter((x) => x.host === 'desktop').sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0));
+  return [...term, ...desk];
+}
+
 /** Apply discovered sessions to state; pure, for tests. */
 export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[], now = Date.now()): void {
   const ids = Object.keys(deck.agents);
-  const live = new Map(sessions.map((x) => [x.pid, x]));
   const stamp = new Date(now).toISOString();
-  // Drop bindings whose process is gone (or whose pid now belongs to another program).
+  // The sessions that earn a key: per CLI, as many as there are keys for it, best first.
+  const ranked = rank(sessions);
+  const shown = new Map<number, Session>();
+  for (const cli of new Set(ids.map((id) => deck.agents[id]!.cli))) {
+    const slots = ids.filter((id) => deck.agents[id]!.cli === cli).length;
+    for (const x of ranked.filter((r) => r.cli === cli).slice(0, slots)) shown.set(x.pid, x);
+  }
+  // Drop bindings whose process is gone or that were pushed out by busier sessions.
   for (const [id, b] of Object.entries(s.bindings)) {
-    const x = live.get(b.pid);
+    const x = shown.get(b.pid);
     if (!x || x.cli !== b.cli || !ids.includes(id)) {
       delete s.bindings[id];
       if (s.agents[id]) s.agents[id] = { state: 'offline', at: stamp };
     } else {
-      s.bindings[id] = toBinding(x); // refresh host/pane/cwd
+      s.bindings[id] = { ...b, ...toBinding(x) }; // refresh host/pane/cwd/title, keep the rest
     }
   }
   const bound = new Set(Object.values(s.bindings).map((b) => b.pid));
@@ -44,14 +67,14 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
     if (!st || st === 'offline') s.agents[id] = { state: 'idle', at: stamp };
   };
   // tmux sessions named after a key belong to that key.
-  for (const x of sessions) {
+  for (const x of shown.values()) {
     if (!bound.has(x.pid) && x.tmuxSession && ids.includes(x.tmuxSession) && !s.bindings[x.tmuxSession]) bind(x.tmuxSession, x);
   }
   if (s.pending && now - s.pending.at > PENDING_MS) s.pending = null;
   if (s.armed && now >= s.armed.until) s.armed = null; // a confirm key goes back to normal
   if (s.dancing && now >= s.dancing.until) s.dancing = null;
-  for (const x of sessions) {
-    if (bound.has(x.pid)) continue;
+  for (const x of ranked) {
+    if (bound.has(x.pid) || !shown.has(x.pid)) continue;
     // Only onto a key for that CLI (a Claude-only deck never shows a Codex session).
     const fits = (id: string): boolean => !s.bindings[id] && deck.agents[id]!.cli === x.cli;
     const want = s.pending && fits(s.pending.agent) ? s.pending.agent : ids.find(fits);
@@ -68,10 +91,87 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
 /** Discover sessions and update state.json; returns true when anything changed. */
 export function sync(deck: DeckConfig): boolean {
   return updateState((s) => {
-    const cwds = new Map(Object.values(s.bindings).map((b) => [b.pid, b.cwd]));
-    applySessions(deck, s, discover((pid) => cwds.get(pid)));
+    const known = new Map(Object.values(s.bindings).map((b) => [b.pid, b]));
+    const sessions = discover((pid) => known.get(pid)?.cwd);
+    for (const x of sessions) {
+      // Desktop sessions name their session id; terminal ones learn their transcript from hooks.
+      x.transcript ??= (x.sessionId ? transcriptFor(x.sessionId) : null) ?? known.get(x.pid)?.transcript;
+      if (!x.transcript) continue;
+      x.lastActive = mtime(x.transcript);
+      x.title = sessionTitle(x.transcript) ?? undefined;
+      if (!x.title) delete x.title;
+    }
+    applySessions(deck, s, sessions);
     followFront(s);
   });
+}
+
+const PROJECTS = join(homedir(), '.claude', 'projects');
+const transcripts = new Map<string, string>();
+
+/** ~/.claude/projects/<folder>/<session id>.jsonl, found once and remembered. */
+export function transcriptFor(sessionId: string): string | null {
+  const hit = transcripts.get(sessionId);
+  if (hit && existsSync(hit)) return hit;
+  try {
+    for (const dir of readdirSync(PROJECTS)) {
+      const f = join(PROJECTS, dir, `${sessionId}.jsonl`);
+      if (existsSync(f)) {
+        transcripts.set(sessionId, f);
+        return f;
+      }
+    }
+  } catch {
+    /* no projects folder */
+  }
+  return null;
+}
+
+const mtime = (f: string): number => {
+  try {
+    return statSync(f).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
+const titleCache = new Map<string, { size: number; title: string | null }>();
+
+/** The session's title: the user's own (/rename) or Claude Code's generated one; last wins. */
+export function sessionTitle(transcript: string): string | null {
+  let size: number;
+  try {
+    size = statSync(transcript).size;
+  } catch {
+    return null;
+  }
+  const hit = titleCache.get(transcript);
+  if (hit && hit.size === size) return hit.title;
+  const read = (from: number): string => {
+    const fd = openSync(transcript, 'r');
+    try {
+      const buf = Buffer.alloc(size - from);
+      readSync(fd, buf, 0, buf.length, from);
+      return buf.toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  };
+  const find = (text: string): string | null => {
+    let custom: string | null = null;
+    let ai: string | null = null;
+    for (const m of text.matchAll(/"type":"(custom-title|ai-title)","(?:customTitle|aiTitle)":"((?:[^"\\]|\\.)*)"/g)) {
+      const value = JSON.parse(`"${m[2]}"`) as string;
+      if (m[1] === 'custom-title') custom = value;
+      else ai = value;
+    }
+    return custom ?? ai;
+  };
+  // Titles are re-appended as a session grows: the tail usually has one.
+  const TAIL = 512 << 10;
+  const title = find(read(Math.max(0, size - TAIL))) ?? (size > TAIL ? find(read(0)) : null);
+  titleCache.set(transcript, { size, title });
+  return title;
 }
 
 /** Make the agent whose tab is in front the active one, so command keys go where you are. */

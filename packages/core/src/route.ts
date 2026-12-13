@@ -162,7 +162,7 @@ export function keyBytes(k: string): string {
 }
 
 // ── Routing ────────────────────────────────────────────────────────────────────
-const APP_NAME: Partial<Record<Session['host'], string>> = { ghostty: 'Ghostty', vscode: 'Visual Studio Code', cursor: 'Cursor' };
+const APP_NAME: Partial<Record<Session['host'], string>> = { ghostty: 'Ghostty', vscode: 'Visual Studio Code', cursor: 'Cursor', desktop: 'Claude' };
 
 /** Bring the session's tab forward; false when it isn't shown anywhere (a detached tmux session). */
 export function focus(s: Session): boolean {
@@ -195,13 +195,14 @@ export function focus(s: Session): boolean {
     default: {
       const app = APP_NAME[s.host];
       if (!app) throw new RouteError(`can't focus a ${s.host} session`);
-      execFileSync('/usr/bin/open', s.cwd && s.host !== 'ghostty' ? ['-a', app, s.cwd] : ['-a', app]);
+      execFileSync('/usr/bin/open', s.cwd && (s.host === 'vscode' || s.host === 'cursor') ? ['-a', app, s.cwd] : ['-a', app]);
       return true;
     }
   }
 }
 
 function noKeys(s: Session): never {
+  if (s.host === 'desktop') throw new RouteError('a Claude app session takes commands in the app — the deck can only bring it forward');
   throw new RouteError(`${s.cli} in ${APP_NAME[s.host] ?? s.host} can't receive keys safely — run it inside tmux, Terminal or iTerm`);
 }
 

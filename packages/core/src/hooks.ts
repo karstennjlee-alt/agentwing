@@ -10,6 +10,7 @@ export interface HookPayload {
   hook_event_name?: string;
   notification_type?: string;
   message?: string;
+  transcript_path?: string;
 }
 
 /** Claude Code hook events (and generic names other CLIs can send) → state. */
@@ -49,6 +50,13 @@ export function hookAgent(deck: DeckConfig, cliPid = agentAncestor()): string | 
 /** Returns the agent whose state changed, or null (not shown on the deck / no change). */
 export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = hookAgent(deck)): string | null {
   if (!agent || !deck.agents[agent]) return null;
+  const transcript = payload.transcript_path;
+  if (transcript?.endsWith('.jsonl')) {
+    updateState((s) => {
+      const b = s.bindings[agent];
+      if (b && b.transcript !== transcript) b.transcript = transcript;
+    });
+  }
   const next = stateForEvent(event, payload, readState().agents[agent]?.state ?? 'offline');
   if (!next || !setAgentState(agent, next)) return null;
   if (next === 'done') dance([agent], DONE_DANCE_MS); // a little celebration when it finishes
