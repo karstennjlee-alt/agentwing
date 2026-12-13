@@ -9,7 +9,7 @@ theme:
   background: "#050505" # key canvas; try "#121216" (charcoal) if you prefer
   foreground: "#EDEDED"
   muted: "#6B6B73"
-  font: helvetica # titles, labels, status: helvetica | avenir | sf-compact | menlo
+  font: avenir # titles, labels, status: helvetica | avenir | sf-compact | menlo
   command_font: menlo # command keys (/compact …)
 
 # Where new agent sessions open: terminal | iterm | ghostty
