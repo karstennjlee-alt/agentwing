@@ -1,6 +1,7 @@
 // Keep the agent keys in step with the CLIs actually running. Each agent key (agent1…)
 // shows one live session: a tmux session named after the key binds to it; any other
 // session takes the first free key, oldest first. Sessions that end free their key.
+import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import type { DeckConfig } from './config';
 import { discover, type Session } from './sessions';
 import { updateState, type Binding, type DeckState } from './state';
@@ -32,7 +33,7 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
       delete s.bindings[id];
       if (s.agents[id]) s.agents[id] = { state: 'offline', at: stamp };
     } else {
-      s.bindings[id] = toBinding(x); // refresh host/pane/cwd
+      s.bindings[id] = { ...b, ...toBinding(x) }; // refresh host/pane/cwd, keep title
     }
   }
   const bound = new Set(Object.values(s.bindings).map((b) => b.pid));
@@ -65,5 +66,51 @@ export function sync(deck: DeckConfig): boolean {
   return updateState((s) => {
     const cwds = new Map(Object.values(s.bindings).map((b) => [b.pid, b.cwd]));
     applySessions(deck, s, discover((pid) => cwds.get(pid)));
+    for (const b of Object.values(s.bindings)) {
+      if (!b.transcript) continue;
+      const t = sessionTitle(b.transcript);
+      if (t) b.title = t;
+    }
   });
+}
+
+const titleCache = new Map<string, { size: number; title: string | null }>();
+
+/**
+ * A Claude Code session's title: the user's own name for it (/rename) or the one Claude Code
+ * generated. Both are appended to the transcript as it grows; the last one wins.
+ */
+export function sessionTitle(transcript: string): string | null {
+  let size: number;
+  try {
+    size = statSync(transcript).size;
+  } catch {
+    return null;
+  }
+  const hit = titleCache.get(transcript);
+  if (hit && hit.size === size) return hit.title;
+  // Titles are re-appended regularly: the tail usually has one; fall back to the whole file.
+  const read = (from: number): string => {
+    const fd = openSync(transcript, 'r');
+    try {
+      const buf = Buffer.alloc(size - from);
+      readSync(fd, buf, 0, buf.length, from);
+      return buf.toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  };
+  const find = (text: string): string | null => {
+    let custom: string | null = null;
+    let ai: string | null = null;
+    for (const m of text.matchAll(/"type":"(custom-title|ai-title)","(?:customTitle|aiTitle)":"((?:[^"\\]|\\.)*)"/g)) {
+      const value = JSON.parse(`"${m[2]}"`) as string;
+      if (m[1] === 'custom-title') custom = value;
+      else ai = value;
+    }
+    return custom ?? ai;
+  };
+  const title = find(read(Math.max(0, size - (512 << 10)))) ?? (size > 512 << 10 ? find(read(0)) : null);
+  titleCache.set(transcript, { size, title });
+  return title;
 }
