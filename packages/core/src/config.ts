@@ -39,6 +39,8 @@ export const keySchema = z.discriminatedUnion('type', [
       text: line.optional(),
       /** text only: press Enter after typing (false leaves it in the prompt to edit or run). */
       enter: z.boolean().optional(),
+      /** Press twice (within 2.5 s) to send: for commands that are hard to undo, like /clear. */
+      confirm: z.boolean().optional(),
       keys: z.array(tmuxKey).min(1).max(8).optional(),
       ...common,
     })

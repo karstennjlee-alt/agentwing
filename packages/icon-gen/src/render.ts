@@ -147,8 +147,13 @@ ${caption(label, waiting ? fg : LABEL)}`;
 const KEY_GLYPH: Record<string, string> = { Escape: 'esc', Enter: '↵', Tab: 'tab', BSpace: '⌫', Up: '↑', Down: '↓' };
 const glyphFor = (k: string): string => KEY_GLYPH[k] ?? (/^C-(.)$/.test(k) ? `^${k.slice(2).toUpperCase()}` : k);
 
-function sendKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'send' }>): string {
+function sendKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'send' }>, armed = false): string {
   const { foreground: fg, muted } = deck.theme;
+  if (armed) {
+    return `<rect x="4" y="4" width="136" height="136" rx="20" fill="none" stroke="#E5B566" stroke-width="5"/>
+${text(key.text ?? '', 72, 62, Math.min(34, Math.floor(124 / ((key.text ?? '').length * 0.6))), fg, { font: MONO, weight: 'bold' })}
+${text('press again', 72, 104, 20, '#E5B566', { weight: 'bold' })}`;
+  }
   const big = key.text ?? key.keys!.map(glyphFor).join(' ');
   // Menlo is 0.6 em per character: fill ~136 of the 144 units, capped for short labels.
   const size = Math.min(50, Math.floor(136 / (big.length * 0.6)));
@@ -183,7 +188,7 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = 
       body = presetKey(deck, state, key);
       break;
     case 'send':
-      body = sendKey(deck, key);
+      body = sendKey(deck, key, state.armed?.slot === slot);
       break;
     case 'open_app': {
       const icon = key.icon ? resolveIcon(key.icon) : null;

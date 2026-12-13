@@ -49,7 +49,8 @@ clis:
 #   agent     select an agent and focus (or open) its session
 #   preset    approve | reject | interrupt — sent to the active agent
 #   send      text or keys (tmux key names) to the active agent; text is followed by
-#             Enter unless `enter: false` (then it waits in the prompt for you)
+#             Enter unless `enter: false` (then it waits in the prompt for you);
+#             `confirm: true` needs a second press to send
 #   open_app  launch or focus a macOS app; `url:` opens instead if it isn't installed
 #   open_url  open a URL
 #   shortcut  run a macOS Shortcuts shortcut by name
@@ -70,5 +71,5 @@ keys:
   12: { type: send, text: /model, label: model }
   13: { type: open_app, app: Spotify, url: "https://open.spotify.com" }
   14: { type: open_url, url: "https://github.com", label: GitHub, icon: "si:github" }
-  # /clear is typed but not run (enter: false): press Enter yourself to confirm.
-  15: { type: send, text: /clear, enter: false, label: clear }
+  # /clear can't be undone: press twice to send it (confirm: true).
+  15: { type: send, text: /clear, confirm: true, label: clear }

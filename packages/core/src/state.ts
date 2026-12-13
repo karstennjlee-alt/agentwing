@@ -26,6 +26,8 @@ export interface DeckState {
   bindings: Record<string, Binding>;
   /** An agent key just launched a session: the next new one binds to it. */
   pending?: { agent: string; at: number } | null;
+  /** A `confirm` key pressed once: a second press of the same slot before `until` sends it. */
+  armed?: { slot: number; until: number } | null;
 }
 
 const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
@@ -33,7 +35,7 @@ const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
 export function readState(file = paths.state): DeckState {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<DeckState>;
-    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null };
+    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null };
   } catch {
     return structuredClone(EMPTY);
   }

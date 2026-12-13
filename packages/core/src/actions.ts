@@ -69,6 +69,22 @@ export function selectAgent(deck: DeckConfig, id: string): string {
   return `${id}: launched ${command}`;
 }
 
+export const CONFIRM_MS = 2500;
+
+/**
+ * First press of a confirm key arms it (false); a second press while it is armed goes (true).
+ * Armed lasts until sync() clears it after CONFIRM_MS, so the key reads "press again" exactly
+ * as long as a second press would send.
+ */
+function takeArmed(slot: number, now = Date.now()): boolean {
+  let go = false;
+  updateState((s) => {
+    go = !!s.armed && s.armed.slot === slot;
+    s.armed = go ? null : { slot, until: now + CONFIRM_MS };
+  });
+  return go;
+}
+
 export function press(deck: DeckConfig, slot: number): string {
   const key = keyAt(deck, slot);
   log(`press ${slot} ${key.type}`);
@@ -88,6 +104,7 @@ export function press(deck: DeckConfig, slot: number): string {
         return `${id}: ${key.preset}`;
       }
       case 'send': {
+        if (key.confirm && !takeArmed(slot)) return 'press again to send';
         const { id, session } = activeSession(deck);
         // Typing into an open permission menu could pick an option: approve/reject first.
         if (agentState(readState(), id) === 'needs_approval') throw new PressError(`${id} is waiting for approval`);
