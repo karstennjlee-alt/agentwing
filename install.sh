@@ -1,59 +1,73 @@
 #!/usr/bin/env bash
 # AgentDeck installer (macOS, Apple silicon). Safe to run again: every step checks first.
 #
-#   ./install.sh [--dry-run] [--yes] [--dev]
+#   ./install.sh [--dry-run] [--yes] [--dev] [--deckbridge <path>] [--skip-build] [--skip-launch]
 #
-#   --dry-run  print every action instead of doing it (checks still run; they only read)
-#   --yes      answer yes to every question (Claude Code hooks)
-#   --dev      link the Stream Deck plugin to this checkout (npx streamdeck link)
-#              instead of packaging and installing it
-#
-# Environment:
-#   DECKBRIDGE_BIN  DeckBridge binary to install (default: ./vendor/deckbridge). Build one in
-#                   the DeckBridge repo with `$TJS compile src/ts/dist/bundle.js deckbridge`.
+#   --dry-run            print every action instead of doing it (checks still run; they only read)
+#   --yes, -y            answer yes to every question
+#   --dev                symlink the Stream Deck plugin to this checkout instead of copying it
+#   --deckbridge <path>  where DeckBridge comes from: a DeckBridge checkout (built, branch
+#                        akp153e-rev2-side-keys), a runtime folder (tjs + bundle.js + native/),
+#                        or a compiled `deckbridge` binary. Default: ./vendor/deckbridge, then
+#                        ../DeckBridge.
+#   --skip-build         do not run npm ci / npm run build (use what is already built)
+#   --skip-launch        change files only: never call launchctl, open, osascript or the
+#                        `claude` CLI. Forced on when $HOME is not your real home folder.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DRY_RUN=0
-YES=0
-DEV=0
+DRY_RUN=0 YES=0 DEV=0 SKIP_BUILD=0 SKIP_LAUNCH=0
+DB_SRC=""
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
-for arg in "$@"; do
-  case "$arg" in
+while (($#)); do
+  case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --yes | -y) YES=1 ;;
     --dev) DEV=1 ;;
+    --deckbridge) [[ $# -ge 2 ]] || { echo "--deckbridge needs a path" >&2; exit 2; }; DB_SRC="$2"; shift ;;
+    --deckbridge=*) DB_SRC="${1#*=}" ;;
+    --skip-build) SKIP_BUILD=1 ;;
+    --skip-launch | --sandbox) SKIP_LAUNCH=1 ;;
     -h | --help) usage; exit 0 ;;
-    *) echo "unknown option: $arg" >&2; usage >&2; exit 2 ;;
+    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
+  shift
 done
 
 AGENTDECK_HOME="$HOME/.agentdeck"
-AGENTDECK_SHIM="$AGENTDECK_HOME/bin/agentdeck"
+SHIM="$AGENTDECK_HOME/bin/agentdeck"
 SD_APP="/Applications/Elgato Stream Deck.app"
+SD_BUNDLE_ID="com.elgato.StreamDeck"
 SD_SUPPORT="$HOME/Library/Application Support/com.elgato.StreamDeck"
 SD_PLUGIN_DIR="$SD_SUPPORT/Plugins/com.agentdeck.sdPlugin"
-PLUGIN_SRC="$REPO/packages/streamdeck-plugin"
+PLUGIN_SRC="$REPO/packages/streamdeck-plugin/com.agentdeck.sdPlugin"
+PROFILE_DIR="$AGENTDECK_HOME/profiles"
 LABEL="com.agentdeck.deckbridge"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-DB_LOG="$HOME/Library/Logs/agentdeck-deckbridge.log"
+DB_HOME="$AGENTDECK_HOME/deckbridge"
+DB_LOG="$AGENTDECK_HOME/logs/deckbridge.log"
 DB_SETTINGS="$HOME/Library/Caches/deckbridge/settings.json"
-DB_INSTALLED="$AGENTDECK_HOME/bin/deckbridge"
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
-CLI="$REPO/packages/cli/dist/agentdeck.mjs"
+CODEX_HOME_DIR="$HOME/.codex"
+CODEX_CONFIG="$CODEX_HOME_DIR/config.toml"
+CLI="${AGENTDECK_CLI:-$REPO/packages/cli/dist/agentdeck.mjs}" # override: tests only
+MCP="$REPO/packages/mcp-server/dist/agentdeck-mcp.mjs"
+HELPERS="$REPO/scripts/setup-helpers.mjs"
 STAMP="$(date +%Y%m%d-%H%M%S)"
+export STAMP DRY_RUN
 
 # ---------------------------------------------------------------- output helpers
 bold=$'\033[1m' yellow=$'\033[33m' red=$'\033[31m' green=$'\033[32m' reset=$'\033[0m'
 if [[ ! -t 1 ]]; then bold='' yellow='' red='' green='' reset=''; fi
-
-step() { printf '\n%s==> %s%s\n' "$bold" "$*" "$reset"; }
+STEP=0
+step() { STEP=$((STEP + 1)); printf '\n%s[%d] %s%s\n' "$bold" "$STEP" "$*" "$reset"; }
 info() { printf '    %s\n' "$*"; }
-ok() { printf '    %sok%s  %s\n' "$green" "$reset" "$*"; }
+ok() { printf '    %s✓%s %s\n' "$green" "$reset" "$*"; }
 warn() { printf '    %s! %s%s\n' "$yellow" "$*" "$reset"; }
 die() { printf '%serror: %s%s\n' "$red" "$*" "$reset" >&2; exit 1; }
+skipped() { info "[skip-launch] not run: $*"; }
 
 # run CMD...: execute, or print it in --dry-run.
 run() {
@@ -82,7 +96,7 @@ write_file() {
   content="$(cat)"
   if [[ -f "$path" ]] && [[ "$(cat "$path")" == "$content" ]]; then
     ok "$path is up to date"
-    return 0
+    return 1
   fi
   if ((DRY_RUN)); then
     info "[dry-run] would write $path:"
@@ -92,35 +106,66 @@ write_file() {
     printf '%s\n' "$content" >"$path"
     ok "wrote $path"
   fi
+  return 0
 }
 
+# confirm PROMPT: yes with --yes; in --dry-run, show the question and answer yes (to print the plan).
 confirm() {
   local prompt="$1" reply
   if ((YES)); then info "$prompt [y/N] y (--yes)"; return 0; fi
+  if ((DRY_RUN)); then info "[dry-run] would ask: $prompt [y/N]"; return 0; fi
   if [[ ! -t 0 ]]; then info "$prompt [y/N] n (no terminal; pass --yes)"; return 1; fi
   read -r -p "    $prompt [y/N] " reply
   [[ "$reply" =~ ^[Yy]([Ee][Ss])?$ ]]
 }
 
 xml_escape() { local s="$1"; s="${s//&/&amp;}"; s="${s//</&lt;}"; s="${s//>/&gt;}"; printf '%s' "$s"; }
+sd_running() { pgrep -f "$SD_APP/Contents/MacOS/" >/dev/null 2>&1; }
+same_tree() { diff -rq -x logs -x .DS_Store "$1" "$2" >/dev/null 2>&1; }
 
+# A run with HOME pointed elsewhere (a test) must never reach the real session: launchd,
+# apps and the claude CLI all act on the real user, whatever $HOME says.
+REAL_HOME="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+if [[ -n "$REAL_HOME" && "$(cd "$HOME" 2>/dev/null && pwd -P)" != "$(cd "$REAL_HOME" && pwd -P)" ]] && ((!SKIP_LAUNCH)); then
+  SKIP_LAUNCH=1
+  printf '%sHOME=%s is not your home folder (%s): --skip-launch is on.%s\n' "$bold" "$HOME" "$REAL_HOME" "$reset"
+fi
 ((DRY_RUN)) && printf '%sDry run: nothing will be changed.%s\n' "$bold" "$reset"
+((SKIP_LAUNCH)) && printf '%sSkip-launch: files only; no launchctl, open, osascript or claude CLI.%s\n' "$bold" "$reset"
 
-# ---------------------------------------------------------------- 1. checks
+# ---------------------------------------------------------------- checks
 step "Checking the system"
-
 [[ "$(uname -s)" == "Darwin" ]] || die "AgentDeck needs macOS."
 [[ "$(uname -m)" == "arm64" ]] || die "AgentDeck needs an Apple silicon Mac (arm64); this is $(uname -m)."
 ok "macOS $(sw_vers -productVersion) on arm64"
 
-command -v node >/dev/null 2>&1 || die "Node.js 20 or newer is required (https://nodejs.org or 'brew install node')."
+node_hint() {
+  if command -v brew >/dev/null 2>&1; then
+    info "Install it with Homebrew:  brew install node"
+  else
+    info "Either download the macOS installer (LTS) from https://nodejs.org and run it,"
+    info "or install Homebrew (https://brew.sh) and then: brew install node"
+  fi
+  info "Then open a new Terminal window and run ./install.sh again."
+}
+if ! command -v node >/dev/null 2>&1; then
+  printf '%serror: Node.js 20 or newer is required and was not found.%s\n' "$red" "$reset" >&2
+  node_hint; exit 1
+fi
+NODE="$(command -v node)"
 NODE_VERSION="$(node -p 'process.versions.node')"
-NODE_MAJOR="${NODE_VERSION%%.*}"
-((NODE_MAJOR >= 20)) || die "Node.js 20 or newer is required; found $NODE_VERSION."
-ok "node $NODE_VERSION ($(command -v node))"
-command -v npm >/dev/null 2>&1 || die "npm is required (it ships with Node.js)."
+if ((${NODE_VERSION%%.*} < 20)); then
+  printf '%serror: Node.js 20 or newer is required; found %s.%s\n' "$red" "$NODE_VERSION" "$reset" >&2
+  node_hint; exit 1
+fi
+ok "node $NODE_VERSION ($NODE)"
+command -v npm >/dev/null 2>&1 || die "npm is missing (it ships with Node.js); reinstall Node.js."
+case "$NODE" in
+  "$HOME"/.nvm/* | "$HOME"/.volta/* | "$HOME"/.local/share/fnm/* | "$HOME"/.asdf/* | "$HOME"/.local/share/mise/*)
+    warn "node comes from a version manager ($NODE). The hooks and MCP server use this exact path;"
+    warn "re-run ./install.sh if you remove that Node version." ;;
+esac
 
-SD_VERSION=""
 if [[ -d "$SD_APP" ]]; then
   SD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SD_APP/Contents/Info.plist" 2>/dev/null || true)"
   if [[ "$SD_VERSION" == "7.6.0" ]]; then
@@ -128,91 +173,213 @@ if [[ -d "$SD_APP" ]]; then
   else
     warn "Elgato Stream Deck is ${SD_VERSION:-an unknown version}; AgentDeck is tested with 7.6.0."
     warn "Stream Deck 7.6.1 and newer refuse a network dock on the same computer, so DeckBridge"
-    warn "will never pair (see DeckBridge docs/elgato-same-computer.md). Fix:"
-    warn "  1. Install Stream Deck 7.6.0 over this version (DeckBridge's 'Fix pairing' wizard links it)."
-    warn "  2. In Stream Deck > Preferences > General, turn off automatic updates so it stays on 7.6.0."
-    warn "  (Or run a DeckBridge relay on another device; see the same doc.)"
+    warn "never pairs. Install 7.6.0 over it (DeckBridge's 'Fix pairing' wizard links it) and turn"
+    warn "off automatic updates in Stream Deck > Preferences > General."
   fi
 else
-  warn "Elgato Stream Deck is not installed in /Applications. Install version 7.6.0 and turn off"
-  warn "its automatic updates (Preferences > General) before pairing. Continuing."
+  warn "Elgato Stream Deck is not installed in /Applications. Install version 7.6.0, turn off its"
+  warn "automatic updates (Preferences > General), then run ./install.sh again. Continuing."
 fi
-
 if command -v tmux >/dev/null 2>&1; then
   ok "tmux $(tmux -V | awk '{print $2}') (optional)"
 else
-  info "tmux not found. It is optional: agents in Terminal or iTerm work without it ('brew install tmux' to add it)."
+  info "tmux not found (optional: agents in Terminal or iTerm work without it)."
 fi
+case "$REPO" in
+  "$HOME"/Downloads/* | "$HOME"/Desktop/* | "$HOME"/Documents/*)
+    warn "This checkout is in a protected folder ($REPO). It must stay where it is (the agentdeck"
+    warn "command runs from it), and macOS will ask once whether Stream Deck may access that folder."
+    warn "Moving it to e.g. ~/agentdeck first avoids the prompt." ;;
+esac
 
-# ---------------------------------------------------------------- 2. build
-step "Installing dependencies and building (npm ci, npm run build)"
-run_in "$REPO" npm ci
-run_in "$REPO" npm run build
+# ---------------------------------------------------------------- build
+step "Building AgentDeck (npm ci, npm run build)"
+if ((SKIP_BUILD)); then
+  info "--skip-build: using what is already built."
+else
+  if [[ -f "$REPO/node_modules/.package-lock.json" && "$REPO/node_modules/.package-lock.json" -nt "$REPO/package-lock.json" ]]; then
+    ok "dependencies are installed (node_modules is newer than package-lock.json)"
+  else
+    run_in "$REPO" npm ci --no-audit --no-fund
+  fi
+  run_in "$REPO" npm run build
+  run_in "$REPO" npm run build -w packages/mcp-server
+fi
+for f in "$CLI" "$MCP" "$PLUGIN_SRC/bin/plugin.js"; do
+  [[ -f "$f" ]] || ((DRY_RUN)) || die "$f is missing; run without --skip-build."
+done
 
-# ---------------------------------------------------------------- 3. agentdeck CLI
+# ---------------------------------------------------------------- ~/.agentdeck
 step "Setting up ~/.agentdeck and the agentdeck command"
-run node "$CLI" init
-info "The command is $AGENTDECK_SHIM (add $AGENTDECK_HOME/bin to PATH if you want it in your shell)."
-
-# ---------------------------------------------------------------- 4. Stream Deck plugin
-step "Installing the Stream Deck plugin (com.agentdeck)"
-if ((DEV)); then
-  if [[ -L "$SD_PLUGIN_DIR" ]]; then
-    ok "already linked: $SD_PLUGIN_DIR -> $(readlink "$SD_PLUGIN_DIR")"
-  elif [[ -e "$SD_PLUGIN_DIR" ]]; then
-    warn "A packaged copy is installed at $SD_PLUGIN_DIR. Run ./uninstall.sh first, then ./install.sh --dev."
-  else
-    run_in "$PLUGIN_SRC" npx --no-install streamdeck link com.agentdeck.sdPlugin
-    info "Restart the Stream Deck app if 'AgentDeck' does not appear in its action list."
-  fi
+if [[ -f "$AGENTDECK_HOME/deck.yaml" ]]; then
+  ok "keeping your $AGENTDECK_HOME/deck.yaml"
 else
-  if [[ -L "$SD_PLUGIN_DIR" ]]; then
-    ok "linked for development ($SD_PLUGIN_DIR -> $(readlink "$SD_PLUGIN_DIR")); keeping the link."
-    info "To switch to a packaged install: ./uninstall.sh, then ./install.sh."
+  info "deck.yaml: a fresh copy of $REPO/deck.yaml"
+fi
+# init never overwrites deck.yaml; it (re)writes the shim and renders every key image.
+run "$NODE" "$CLI" init
+info "Command: $SHIM (add $AGENTDECK_HOME/bin to PATH to type just 'agentdeck')."
+
+# ---------------------------------------------------------------- Stream Deck plugin
+step "Installing the Stream Deck plugin (com.agentdeck)"
+PLUGIN_CHANGED=0
+if [[ -L "$SD_PLUGIN_DIR" ]]; then
+  if ((DEV)) || [[ "$(readlink "$SD_PLUGIN_DIR")" == "$PLUGIN_SRC" ]]; then
+    ok "linked: $SD_PLUGIN_DIR -> $(readlink "$SD_PLUGIN_DIR")"
   else
-    run_in "$PLUGIN_SRC" npx --no-install streamdeck pack com.agentdeck.sdPlugin --output "$REPO/dist" --force
-    run open "$REPO/dist/com.agentdeck.streamDeckPlugin"
-    info "The Stream Deck app asks to install (or update) the plugin; accept it."
+    warn "$SD_PLUGIN_DIR links elsewhere ($(readlink "$SD_PLUGIN_DIR")); leaving it."
+  fi
+elif ((DEV)); then
+  [[ -e "$SD_PLUGIN_DIR" ]] && run rm -rf "$SD_PLUGIN_DIR"
+  run mkdir -p "$(dirname "$SD_PLUGIN_DIR")"
+  run ln -s "$PLUGIN_SRC" "$SD_PLUGIN_DIR"
+  PLUGIN_CHANGED=1
+elif [[ -d "$SD_PLUGIN_DIR" ]] && same_tree "$PLUGIN_SRC" "$SD_PLUGIN_DIR"; then
+  ok "$SD_PLUGIN_DIR is up to date"
+else
+  [[ -e "$SD_PLUGIN_DIR" ]] && run rm -rf "$SD_PLUGIN_DIR"
+  run mkdir -p "$(dirname "$SD_PLUGIN_DIR")"
+  run cp -R "$PLUGIN_SRC" "$SD_PLUGIN_DIR"
+  run rm -rf "$SD_PLUGIN_DIR/logs"
+  PLUGIN_CHANGED=1
+fi
+
+# The app loads plugins only at startup.
+SD_FRESH=0 # 1 once the app is known to have (re)started with the plugin in place
+if ((PLUGIN_CHANGED)); then
+  if ((SKIP_LAUNCH)); then
+    skipped "quit and reopen the Stream Deck app"
+  elif sd_running; then
+    info "The Stream Deck app is running and loads new plugins only when it starts."
+    if confirm "Quit and reopen the Stream Deck app now?"; then
+      run osascript -e "tell application id \"$SD_BUNDLE_ID\" to quit"
+      if ((!DRY_RUN)); then
+        for _ in 1 2 3 4 5 6 7 8 9 10; do sd_running || break; sleep 1; done
+        sd_running && warn "The app is still running; quit it from its menu bar icon, then reopen it."
+      fi
+      run open -b "$SD_BUNDLE_ID"
+      SD_FRESH=1
+    else
+      info "Quit it from its menu bar icon (Quit Stream Deck) and reopen it before importing the profile."
+    fi
+  else
+    SD_FRESH=1
   fi
 fi
 
-# ---------------------------------------------------------------- 5. DeckBridge
-step "Installing DeckBridge as a login service ($LABEL)"
-DB_SRC="${DECKBRIDGE_BIN:-$REPO/vendor/deckbridge}"
-[[ "$DB_SRC" == /* ]] || DB_SRC="$PWD/$DB_SRC"
-
-if [[ ! -f "$DB_SRC" ]]; then
-  warn "No DeckBridge binary at $DB_SRC; skipping the service."
-  warn "Build one in the DeckBridge repo (branch akp153e-rev2-side-keys):"
-  warn "  \$TJS compile src/ts/dist/bundle.js deckbridge   (embeds libhidapi and the native lib)"
-  warn "then run: DECKBRIDGE_BIN=/path/to/deckbridge ./install.sh"
-else
-  # A stable copy outside ~/Downloads: TCC grants (Input Monitoring) follow the binary, and
-  # launchd cannot always execute from protected folders.
-  # Re-copy (and re-sign) only when the source changed: every new ad-hoc signature makes macOS
-  # ask for Input Monitoring again.
-  DB_SUM="$(shasum -a 256 <"$DB_SRC" | awk '{print $1}')"
-  if [[ -f "$DB_INSTALLED" && "$(cat "$DB_INSTALLED.sha256" 2>/dev/null)" == "$DB_SUM" ]]; then
-    ok "$DB_INSTALLED is current ($DB_SRC unchanged)"
+# ---------------------------------------------------------------- Elgato profiles
+# DeckBridge's deck shows up as a Stream Deck MK.2 (model 20GBA9901, USB pid 128) and, while it
+# pairs, as the network dock itself (20GBL9901, pid 165): one profile for each, so whichever the
+# app attaches has the 15 AgentDeck Slot keys.
+step "AgentDeck profiles for the Stream Deck app"
+HAVE_MODELS="$("$NODE" "$HELPERS" profiles "$SD_SUPPORT/ProfilesV3" | cut -f2 | tr '\n' ' ')"
+TO_OPEN=""
+for pair in "20GBA9901:AgentDeck-MK2" "20GBL9901:AgentDeck-NetworkDock"; do
+  model="${pair%%:*}" file="$PROFILE_DIR/${pair#*:}.streamDeckProfile"
+  if [[ " $HAVE_MODELS " == *" $model "* ]]; then
+    ok "the app already has an AgentDeck profile for model $model"
+    continue
+  fi
+  if [[ -f "$file" ]]; then
+    ok "$file exists"
   else
-    run mkdir -p "$AGENTDECK_HOME/bin"
-    run cp "$DB_SRC" "$DB_INSTALLED"
-    run chmod 755 "$DB_INSTALLED"
-    run xattr -cr "$DB_INSTALLED"
-    run codesign --force --sign - "$DB_INSTALLED"
-    if ((!DRY_RUN)); then
-      codesign --verify "$DB_INSTALLED" || die "codesign could not sign $DB_INSTALLED"
+    run "$NODE" "$REPO/scripts/make-profile.mjs" --model "$model" --out "$file"
+  fi
+  TO_OPEN="$TO_OPEN$file"$'\n'
+done
+if [[ -n "$TO_OPEN" ]]; then
+  if ((SKIP_LAUNCH)); then
+    skipped "open the profiles in the Stream Deck app"
+  elif ((SD_FRESH)) || [[ -L "$SD_PLUGIN_DIR" ]] || { [[ -d "$SD_PLUGIN_DIR" ]] && ((!PLUGIN_CHANGED)); }; then
+    while IFS= read -r f; do [[ -n "$f" ]] && run open "$f"; done <<<"$TO_OPEN"
+    info "The app imports each as 'AgentDeck'. If it asks for a device, pick the deck (a Stream Deck MK.2)."
+  else
+    info "After restarting the Stream Deck app, double-click these to import them:"
+    while IFS= read -r f; do [[ -n "$f" ]] && info "  $f"; done <<<"$TO_OPEN"
+  fi
+  info "Then choose the 'AgentDeck' profile for the deck in the app's profile menu."
+fi
+
+# ---------------------------------------------------------------- DeckBridge
+step "DeckBridge (USB deck -> emulated Elgato network dock) as a login service"
+# Where it comes from. The AgentDeck changes live on a DeckBridge fork branch that is not
+# published, so a clone is not possible: the default is the runtime copied into this repo by
+# scripts/vendor-deckbridge.sh (tjs 2 MB + bundle.js 2 MB + two dylibs).
+if [[ -z "$DB_SRC" ]]; then
+  for c in "$REPO/vendor/deckbridge" "$REPO/../DeckBridge"; do
+    [[ -e "$c" ]] && { DB_SRC="$c"; break; }
+  done
+fi
+DB_MODE="" DB_TJS="" DB_BUNDLE="" DB_LIBDIR="" DB_BIN=""
+if [[ -n "$DB_SRC" ]]; then
+  [[ "$DB_SRC" == /* ]] || DB_SRC="$PWD/$DB_SRC"
+  if [[ -f "$DB_SRC" ]]; then
+    DB_MODE=binary DB_BIN="$DB_SRC"
+  elif [[ -f "$DB_SRC/tjs" && -f "$DB_SRC/bundle.js" ]]; then
+    DB_MODE=runtime DB_TJS="$DB_SRC/tjs" DB_BUNDLE="$DB_SRC/bundle.js" DB_LIBDIR="$DB_SRC/native"
+  elif [[ -f "$DB_SRC/vendor/txiki.js/build/tjs" && -f "$DB_SRC/src/ts/dist/bundle.js" ]]; then
+    DB_MODE=runtime DB_TJS="$DB_SRC/vendor/txiki.js/build/tjs" DB_BUNDLE="$DB_SRC/src/ts/dist/bundle.js" DB_LIBDIR="$DB_SRC/vendor/native"
+    branch="$(git -C "$DB_SRC" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+    [[ "$branch" == akp153e-rev2-side-keys ]] || warn "$DB_SRC is on branch '${branch:-?}', not akp153e-rev2-side-keys (needs the AgentDeck patches)."
+  elif [[ -d "$DB_SRC/src/ts" ]]; then
+    warn "$DB_SRC is a DeckBridge checkout that is not built; run 'mise run build' there first."
+  fi
+fi
+
+DB_READY=0
+if [[ -z "$DB_MODE" ]]; then
+  warn "No DeckBridge found (looked at --deckbridge, $REPO/vendor/deckbridge, $REPO/../DeckBridge)."
+  warn "Get the runtime (scripts/vendor-deckbridge.sh on the Mac that has the built fork) and run"
+  warn "./install.sh again, or pass --deckbridge <path>. Skipping the service."
+else
+  ok "source: $DB_SRC ($DB_MODE)"
+  # A stable copy outside ~/Downloads: launchd and the Input Monitoring grant both key on the
+  # executable's path; only changed files are copied, so a re-run does not re-trigger the prompt.
+  install_file() { # SRC DEST MODE
+    if [[ -f "$2" ]] && cmp -s "$1" "$2"; then ok "$2 is current"; return 0; fi
+    if [[ ! -d "$(dirname "$2")" && "$MADE_DIRS" != *"|$(dirname "$2")|"* ]]; then
+      run mkdir -p "$(dirname "$2")"
+      MADE_DIRS+="|$(dirname "$2")|"
     fi
-    write_file "$DB_INSTALLED.sha256" <<<"$DB_SUM"
-    info "macOS asks for Input Monitoring again after the binary changes."
+    run cp "$1" "$2"
+    run chmod "$3" "$2"
+    # A copy of a downloaded file stays quarantined, and launchd would refuse to run it.
+    if xattr -p com.apple.quarantine "$1" >/dev/null 2>&1; then run xattr -d com.apple.quarantine "$2"; fi
+    DB_CHANGED=1
+  }
+  DB_CHANGED=0 MADE_DIRS=""
+  NATIVE_LIB="" HID_LIB=""
+  if [[ "$DB_MODE" == binary ]]; then
+    # Do not codesign: `tjs compile` appends its payload after a linker signature, and a new
+    # signature makes the kernel reject the binary.
+    install_file "$DB_BIN" "$DB_HOME/deckbridge" 755
+    PROG_ARGS=("$DB_HOME/deckbridge" run --no-daily-ping --headless)
+  else
+    install_file "$DB_TJS" "$DB_HOME/tjs" 755
+    install_file "$DB_BUNDLE" "$DB_HOME/bundle.js" 644
+    for lib in libdeckbridge_native.dylib libhidapi.dylib; do
+      if [[ -f "$DB_LIBDIR/$lib" ]]; then
+        install_file "$DB_LIBDIR/$lib" "$DB_HOME/native/$lib" 755
+      else
+        warn "no $DB_LIBDIR/$lib; DeckBridge falls back to the copy embedded in bundle.js, if any."
+      fi
+    done
+    [[ -f "$DB_LIBDIR/libdeckbridge_native.dylib" ]] && NATIVE_LIB="$DB_HOME/native/libdeckbridge_native.dylib"
+    [[ -f "$DB_LIBDIR/libhidapi.dylib" ]] && HID_LIB="$DB_HOME/native/libhidapi.dylib"
+    PROG_ARGS=("$DB_HOME/tjs" run "$DB_HOME/bundle.js" run --no-daily-ping --headless)
   fi
+  [[ -f "$DB_SRC/SOURCE" ]] && install_file "$DB_SRC/SOURCE" "$DB_HOME/SOURCE" 644
+  [[ -d "$(dirname "$DB_LOG")" ]] || run mkdir -p "$(dirname "$DB_LOG")"
 
-  if pgrep -fl 'deckbridge|bundle\.js run' 2>/dev/null | grep -v -e "$DB_INSTALLED" -e pgrep >/dev/null; then
-    warn "Another DeckBridge is running (started by hand?). Quit it before the service starts:"
-    warn "two copies fight over the USB deck and ports 5343/5344, and it may overwrite settings.json."
-  fi
-
-  write_file "$PLIST" <<PLIST
+  args_xml="" env_xml=""
+  for a in "${PROG_ARGS[@]}"; do args_xml+="    <string>$(xml_escape "$a")</string>"$'\n'; done
+  add_env() { env_xml+="    <key>$1</key>"$'\n'"    <string>$(xml_escape "$2")</string>"$'\n'; }
+  add_env DECKBRIDGE_NATIVE_KEY_DIR "$AGENTDECK_HOME/native"
+  [[ -n "$NATIVE_LIB" ]] && add_env DECKBRIDGE_NATIVE_LIB "$NATIVE_LIB"
+  [[ -n "$HID_LIB" ]] && add_env HIDAPI_LIB "$HID_LIB"
+  add_env DO_NOT_TRACK 1
+  PLIST_CHANGED=0
+  if write_file "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -221,18 +388,12 @@ else
   <string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$(xml_escape "$DB_INSTALLED")</string>
-    <string>run</string>
-    <string>--no-daily-ping</string>
-    <string>--headless</string>
-  </array>
+${args_xml}  </array>
+  <key>WorkingDirectory</key>
+  <string>$(xml_escape "$DB_HOME")</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>DO_NOT_TRACK</key>
-    <string>1</string>
-    <key>DECKBRIDGE_NATIVE_KEY_DIR</key>
-    <string>$(xml_escape "$AGENTDECK_HOME/native")</string>
-  </dict>
+${env_xml}  </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -246,146 +407,121 @@ else
 </dict>
 </plist>
 PLIST
+  then PLIST_CHANGED=1; fi
   [[ -f "$PLIST" ]] && plutil -lint "$PLIST" >/dev/null
+  DB_READY=1
+fi
 
-  # Stop the service before touching settings.json: DeckBridge rewrites it while running.
-  if launchctl print "gui/$UID/$LABEL" >/dev/null 2>&1; then
-    run launchctl bootout "gui/$UID/$LABEL"
-  fi
-
-  step "Merging DeckBridge settings (privacy off, side keys 16-18 show AgentDeck images)"
-  if [[ -f "$DB_SETTINGS" ]]; then
-    # Merge, never overwrite: only these keys change; everything else is kept.
-    # shellcheck disable=SC2016 # JavaScript, not shell
-    DRY_RUN="$DRY_RUN" STAMP="$STAMP" node -e '
-      const fs = require("fs");
-      const file = process.argv[1], dry = process.env.DRY_RUN === "1";
-      const text = fs.readFileSync(file, "utf8");
-      const s = JSON.parse(text);
-      const changes = [];
-      for (const k of ["updateCheck", "a7s"]) if (s[k] !== false) { s[k] = false; changes.push(`${k}: false`); }
-      const dev = Array.isArray(s.devices) ? s.devices[0] : undefined;
-      if (dev && typeof dev === "object") {
-        dev.extraKeys ??= {};
-        ["16", "17", "18"].forEach((slot, i) => {
-          const want = { widget: "image", param: `~/.agentdeck/strip/side-0${i + 1}.bmp` };
-          const have = dev.extraKeys[slot] ?? {};
-          if (have.widget !== want.widget || have.param !== want.param) {
-            dev.extraKeys[slot] = { ...have, ...want };
-            changes.push(`devices[0].extraKeys.${slot}: image ${want.param}`);
-          }
-        });
-      } else {
-        console.log("NO_DEVICE");
-      }
-      if (!changes.length) { console.log("    ok  settings already up to date"); process.exit(0); }
-      for (const c of changes) console.log(`    ${dry ? "[dry-run] would set" : "set"} ${c}`);
-      if (dry) process.exit(0);
-      fs.copyFileSync(file, `${file}.agentdeck-backup-${process.env.STAMP}`);
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(s, null, 2) + "\n");
-      fs.renameSync(`${file}.tmp`, file);
-      console.log(`    backup: ${file}.agentdeck-backup-${process.env.STAMP}`);
-    ' "$DB_SETTINGS" | while IFS= read -r line; do
-      if [[ "$line" == NO_DEVICE ]]; then
-        warn "DeckBridge has no paired deck yet (no devices[0] in settings.json)."
-        warn "After the first run and pairing, run ./install.sh again to set up the side keys,"
-        warn "or set keys 16-18 in the DeckBridge web UI to 'image' with ~/.agentdeck/strip/side-0N.bmp."
-      else
-        printf '%s\n' "$line"
-      fi
-    done
+if ((DB_READY)); then
+  if ((SKIP_LAUNCH)); then
+    info "DeckBridge settings ($DB_SETTINGS): privacy off, side keys 16-18 show AgentDeck images"
+    [[ -f "$DB_SETTINGS" ]] && "$NODE" "$HELPERS" deckbridge-settings "$DB_SETTINGS"
+    skipped "launchctl bootstrap gui/$UID $PLIST"
   else
-    warn "No $DB_SETTINGS yet (DeckBridge has never run)."
-    warn "After the first run and pairing, run ./install.sh again to turn off the update check and"
-    warn "usage ping in settings.json and to point side keys 16-18 at ~/.agentdeck/strip/side-0N.bmp."
+    LOADED=0
+    launchctl print "gui/$UID/$LABEL" >/dev/null 2>&1 && LOADED=1
+    OTHER="$(pgrep -fl 'bundle\.js run|deckbridge run' 2>/dev/null | grep -v -F -e "$DB_HOME/" || true)"
+    START=1
+    if [[ -n "$OTHER" ]] && ((!LOADED)); then
+      warn "Another DeckBridge is already running (started by hand?):"
+      while IFS= read -r l; do warn "  $l"; done <<<"$OTHER"
+      warn "Two copies fight over the deck and ports 5343/5344. Quit it first (Ctrl-C in its window)."
+      confirm "Start the service anyway?" || START=0
+    fi
+    if ((START)); then
+      # Stop before touching settings.json (DeckBridge rewrites it while running) and to pick
+      # up a changed plist or runtime.
+      SETTINGS_DIRTY=0
+      if [[ -f "$DB_SETTINGS" ]] && DRY_RUN=1 "$NODE" "$HELPERS" deckbridge-settings "$DB_SETTINGS" | grep -q 'would set'; then
+        SETTINGS_DIRTY=1
+      fi
+      if ((LOADED && (PLIST_CHANGED || DB_CHANGED || SETTINGS_DIRTY))); then
+        run launchctl bootout "gui/$UID/$LABEL" || true
+        LOADED=0
+      fi
+      if [[ -f "$DB_SETTINGS" ]]; then
+        info "DeckBridge settings: privacy off, side keys 16-18 show AgentDeck images"
+        "$NODE" "$HELPERS" deckbridge-settings "$DB_SETTINGS"
+      else
+        info "DeckBridge has not run yet; run ./install.sh again after pairing to set up the side keys."
+      fi
+      ((LOADED)) || run launchctl bootstrap "gui/$UID" "$PLIST"
+      ok "service $LABEL (log: $DB_LOG)"
+      info "Pair it once: open http://localhost:3000 (DeckBridge web UI) and follow 'Pair with Stream Deck'."
+    else
+      info "Not started. Later: launchctl bootstrap gui/$UID $PLIST"
+    fi
   fi
-
-  run launchctl bootstrap "gui/$UID" "$PLIST"
-  info "Logs: $DB_LOG"
 fi
 
-# ---------------------------------------------------------------- 6. Elgato profile
-step "Importing the AgentDeck profile into the Stream Deck app"
-HAVE_PROFILE=""
-if [[ -d "$SD_SUPPORT/ProfilesV3" ]]; then
-  HAVE_PROFILE="$(node -e '
-    const fs = require("fs"), path = require("path"), dir = process.argv[1];
-    for (const d of fs.readdirSync(dir)) {
-      try { if (JSON.parse(fs.readFileSync(path.join(dir, d, "manifest.json"), "utf8")).Name === "AgentDeck") { console.log(d); break; } } catch {}
-    }' "$SD_SUPPORT/ProfilesV3")"
-fi
-if [[ -n "$HAVE_PROFILE" ]]; then
-  ok "a profile named AgentDeck already exists ($HAVE_PROFILE); not importing another."
-  info "To re-import: delete it in the Stream Deck app, then run ./install.sh again."
-else
-  run node "$REPO/scripts/make-profile.mjs"
-  run open "$REPO/dist/AgentDeck.streamDeckProfile"
-  info "The app imports it as 'AgentDeck'. If it asks which device, pick the AJAZZ deck (shown as a Stream Deck MK.2)."
-fi
-
-# ---------------------------------------------------------------- 7. Claude Code hooks
-step "Claude Code hooks (agent state on the deck)"
+# ---------------------------------------------------------------- Claude Code
+step "Claude Code: hooks (agent state on the deck) and MCP server"
 HOOKS_JSON=""
 if [[ -f "$CLI" ]]; then
-  HOOKS_JSON="$(node "$CLI" hooks-config)"
-  printf '%s\n' "$HOOKS_JSON" | sed 's/^/        /'
+  HOOKS_JSON="$("$NODE" "$CLI" hooks-config)"
 else
-  info "[dry-run] the hooks block is printed here once the CLI is built ($CLI)."
+  info "[dry-run] the hooks come from '$CLI hooks-config' once it is built."
 fi
-if [[ -n "$HOOKS_JSON" ]] && { ((DRY_RUN)) || confirm "Merge these hooks into $CLAUDE_SETTINGS?"; }; then
-  ((DRY_RUN)) && info "[dry-run] would ask: Merge these hooks into $CLAUDE_SETTINGS? [y/N]"
-  # shellcheck disable=SC2016 # JavaScript, not shell
-  DRY_RUN="$DRY_RUN" STAMP="$STAMP" node -e '
-    const fs = require("fs"), path = require("path");
-    const [file, addJson] = process.argv.slice(1);
-    const dry = process.env.DRY_RUN === "1";
-    const add = JSON.parse(addJson).hooks ?? {};
-    const exists = fs.existsSync(file);
-    const settings = exists ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
-    settings.hooks ??= {};
-    let added = 0;
-    for (const [event, groups] of Object.entries(add)) {
-      const list = (settings.hooks[event] ??= []);
-      const have = new Set(list.flatMap((g) => (g.hooks ?? []).map((h) => h.command)));
-      for (const group of groups) {
-        const fresh = (group.hooks ?? []).filter((h) => !have.has(h.command));
-        if (!fresh.length) continue;
-        list.push({ ...group, hooks: fresh });
-        for (const h of fresh) { have.add(h.command); console.log(`    ${dry ? "[dry-run] would add" : "added"} ${event}: ${h.command}`); added++; }
-      }
-    }
-    if (!added) { console.log("    ok  all AgentDeck hooks are already present"); process.exit(0); }
-    if (dry) process.exit(0);
-    if (exists) {
-      const backup = `${file}.agentdeck-backup-${process.env.STAMP}`;
-      fs.copyFileSync(file, backup);
-      console.log(`    backup: ${backup}`);
-    } else fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(settings, null, 2) + "\n");
-    fs.renameSync(`${file}.tmp`, file);
-    console.log(`    wrote ${file}`);
-  ' "$CLAUDE_SETTINGS" "$HOOKS_JSON"
-  info "Running Claude Code sessions pick up new hooks after a restart (or /hooks)."
-else
-  info "Skipped. Add them later with: $AGENTDECK_SHIM hooks-config"
+if [[ -n "$HOOKS_JSON" ]]; then
+  info "Hooks for $CLAUDE_SETTINGS (SessionStart, UserPromptSubmit, Pre/PostToolUse, PermissionRequest,"
+  info "Notification, Stop, SessionEnd -> $SHIM hook <event>). Existing hooks are kept; a backup is made."
+  if confirm "Merge the AgentDeck hooks into $CLAUDE_SETTINGS?"; then
+    "$NODE" "$HELPERS" claude-hooks-add "$CLAUDE_SETTINGS" "$HOOKS_JSON"
+    info "Running Claude Code sessions pick up new hooks after a restart."
+  else
+    info "Skipped. Print them any time with: $SHIM hooks-config"
+  fi
 fi
 
-# ---------------------------------------------------------------- 8. MCP (hint only)
-step "Optional: let agents reprogram the deck (MCP server)"
-info "Register the AgentDeck MCP server with Claude Code (not run for you):"
-info "  claude mcp add agentdeck -- node $(printf '%q' "$REPO/packages/mcp-server/dist/agentdeck-mcp.mjs")"
+CLAUDE_BIN="${AGENTDECK_CLAUDE_BIN:-$(command -v claude || true)}"
+MCP_CMD=(mcp add --scope user agentdeck -- "$NODE" "$MCP")
+if [[ -z "$CLAUDE_BIN" ]]; then
+  info "Claude Code CLI not found; later: claude ${MCP_CMD[*]}"
+elif ((SKIP_LAUNCH)) && [[ -z "${AGENTDECK_CLAUDE_BIN:-}" ]]; then
+  skipped "claude ${MCP_CMD[*]}"
+else
+  current="$("$CLAUDE_BIN" mcp get agentdeck 2>/dev/null || true)"
+  if [[ "$current" == *"$MCP"* ]]; then
+    ok "MCP server 'agentdeck' is registered with Claude Code"
+  else
+    [[ -n "$current" ]] && run "$CLAUDE_BIN" mcp remove --scope user agentdeck
+    run "$CLAUDE_BIN" "${MCP_CMD[@]}"
+  fi
+fi
 
-# ---------------------------------------------------------------- 9. permissions
-step "macOS permission prompts you will see"
-info "Input Monitoring   DeckBridge, to read the USB deck (System Settings > Privacy & Security)."
-info "Local Network      DeckBridge and Stream Deck, for pairing the emulated dock."
-info "Automation         Stream Deck -> Terminal / iTerm, to focus agent windows and send keys."
-info "Accessibility      Stream Deck -> System Events, to type keys into Apple Terminal."
-info "Allow each once. If a key does nothing, check these panes first."
+# ---------------------------------------------------------------- Codex
+step "Codex: MCP server and turn-complete notify"
+if [[ -d "$CODEX_HOME_DIR" ]] || command -v codex >/dev/null 2>&1; then
+  info "$CODEX_CONFIG: [mcp_servers.agentdeck] and notify = [agentdeck codex-notify] (backup first)"
+  "$NODE" "$HELPERS" codex-add "$CODEX_CONFIG" "$NODE" "$MCP" "$SHIM"
+else
+  info "Codex not found (no ~/.codex, no codex command); skipped. Run ./install.sh again after installing it."
+fi
 
-step "Done"
+# ---------------------------------------------------------------- permissions
+step "macOS permissions"
+info "Input Monitoring  DeckBridge (tjs), to read the USB deck. macOS asks on its first start."
+info "Local Network     DeckBridge and Stream Deck, to pair the emulated dock. Asked automatically."
+info "Automation        Stream Deck -> Terminal / iTerm, to focus agent tabs and send text. Asked on first use."
+info "Accessibility     Stream Deck, to type keys (Stop/Esc, Ctrl-C) into Apple Terminal. NOT asked"
+info "                  automatically: add 'Elgato Stream Deck' in Privacy & Security > Accessibility."
+if ((SKIP_LAUNCH)); then
+  skipped "open System Settings > Privacy & Security > Accessibility"
+elif confirm "Open System Settings > Privacy & Security > Accessibility now?"; then
+  run open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+fi
+
+# ---------------------------------------------------------------- doctor
+step "Checking the result (agentdeck doctor)"
 if ((DRY_RUN)); then
-  info "Dry run finished; nothing was changed. Run ./install.sh without --dry-run to install."
+  info "[dry-run] would run: $SHIM doctor"
 else
-  info "Next: open the DeckBridge web UI (http://localhost:3000) to pair, then check '$AGENTDECK_SHIM doctor'."
+  "$NODE" "$CLI" doctor || true
+fi
+
+printf '\n%sDone.%s ' "$bold" "$reset"
+if ((DRY_RUN)); then
+  echo "Dry run finished; nothing was changed. Run ./install.sh without --dry-run to install."
+else
+  echo "Next: pair the deck at http://localhost:3000, then check '$SHIM doctor' again."
 fi

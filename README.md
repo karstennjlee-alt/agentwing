@@ -63,48 +63,47 @@ and `DECKBRIDGE_NATIVE_KEY_DIR`, which shows pre-rendered key images at the pane
   slot (1-15) from its key position, shows that slot's image, and calls `agentdeck press`.
 - **packages/mcp-server**: stdio MCP server that edits `deck.yaml` and re-renders.
 
-## Quick start
+## Install
+
+Needs an Apple silicon Mac, Node.js 20+ (`brew install node`, or the installer from
+nodejs.org) and Elgato Stream Deck **7.6.0** with automatic updates off.
 
 ```sh
-git clone <this repo> agentdeck && cd agentdeck
-./install.sh --dry-run        # see every step first
-DECKBRIDGE_BIN=/path/to/deckbridge ./install.sh
+cd ~/agentdeck          # keep the checkout here: the agentdeck command runs from it
+./install.sh --dry-run  # print every step, change nothing
+./install.sh            # asks before anything that touches a running app
 ```
 
-`install.sh` is idempotent; run it again after pulling or after first pairing. It:
+`install.sh` is idempotent (run it again after pulling, and once more after pairing). It:
 
-1. checks macOS on arm64, Node.js 20+, the Stream Deck app version (warns unless 7.6.0) and
-   tmux (optional);
-2. runs `npm ci` and `npm run build`;
-3. runs `agentdeck init`: creates `~/.agentdeck`, copies `deck.yaml`, installs the
-   `~/.agentdeck/bin/agentdeck` shim and renders all images;
-4. packages the Stream Deck plugin and opens it so the app installs it (`--dev` links the
-   checkout instead);
-5. copies the DeckBridge binary to `~/.agentdeck/bin/deckbridge`, ad-hoc signs it and
-   installs the LaunchAgent `com.agentdeck.deckbridge` (log:
-   `~/Library/Logs/agentdeck-deckbridge.log`), then merges privacy settings and the three
-   side-key image widgets into DeckBridge's `settings.json`;
-6. generates `dist/AgentDeck.streamDeckProfile` (all 15 keys set to *AgentDeck Slot*) and
-   opens it so the app imports it;
-7. shows the Claude Code hooks block and, if you agree, merges it into
-   `~/.claude/settings.json` (backup first; existing entries are kept);
-8. prints the optional MCP registration command and the permission prompts to expect.
+1. checks macOS/arm64, Node.js, the Stream Deck version and tmux (optional);
+2. runs `npm ci` (only when needed) and builds the CLI, plugin and MCP server;
+3. runs `agentdeck init`: `~/.agentdeck` (copies `deck.yaml` only if you have none), the
+   `~/.agentdeck/bin/agentdeck` command, and renders every key;
+4. copies the Stream Deck plugin into the app's `Plugins` folder (`--dev`: symlinks it) and
+   offers to quit and reopen the app, which loads plugins only at startup;
+5. writes `~/.agentdeck/profiles/AgentDeck-{MK2,NetworkDock}.streamDeckProfile` (the deck
+   appears as model 20GBA9901 and, while pairing, 20GBL9901) and opens them so the app imports them;
+6. copies the DeckBridge runtime to `~/.agentdeck/deckbridge` and installs the LaunchAgent
+   `com.agentdeck.deckbridge` (RunAtLoad, KeepAlive, `DECKBRIDGE_NATIVE_KEY_DIR=~/.agentdeck/native`,
+   log `~/.agentdeck/logs/deckbridge.log`), and once paired merges side keys 16-18 and privacy
+   settings into DeckBridge's `settings.json`;
+7. merges the hooks into `~/.claude/settings.json` (backup first, your hooks kept) and runs
+   `claude mcp add --scope user agentdeck`;
+8. if Codex is installed, adds `[mcp_servers.agentdeck]` and `notify = [agentdeck, "codex-notify"]`
+   to `~/.codex/config.toml` (backup first; an existing `notify` is left alone);
+9. explains the macOS permissions and offers to open the Accessibility pane;
+10. ends with `agentdeck doctor`, which checks all of the above (✓ / ✗ with a fix).
 
-Options: `--dry-run`, `--yes` (no questions), `--dev`. To remove everything:
-`./uninstall.sh` (keeps `~/.agentdeck` unless `--purge`; also has `--dry-run`).
+Options: `--dry-run`, `--yes`, `--dev`, `--deckbridge <path>` (a built DeckBridge checkout on
+branch `akp153e-rev2-side-keys`, a runtime folder, or a compiled binary; default
+`vendor/deckbridge`, refreshed with `scripts/vendor-deckbridge.sh ../DeckBridge`),
+`--skip-build`, `--skip-launch` (files only: no launchctl, open, osascript or `claude`; forced on
+when `$HOME` is not your real home, so `HOME=$(mktemp -d) ./install.sh --yes` is a safe test).
 
-The DeckBridge binary comes from the DeckBridge repo (fork branch `akp153e-rev2-side-keys`):
-`$TJS compile src/ts/dist/bundle.js deckbridge`, which embeds `libhidapi` and the native
-library.
-
-After installing, open the DeckBridge web UI (<http://localhost:3000>) to pair the deck with
-the Stream Deck app, then run `~/.agentdeck/bin/agentdeck doctor`.
-
-Optional, to let Claude Code edit the deck:
-
-```sh
-claude mcp add agentdeck -- node /path/to/agentdeck/packages/mcp-server/dist/agentdeck-mcp.mjs
-```
+Then pair the deck in DeckBridge's web UI (<http://localhost:3000>) and run
+`~/.agentdeck/bin/agentdeck doctor`. `./uninstall.sh` reverses every step (same `--dry-run`,
+`--yes`, `--skip-launch`; `--purge` also deletes `~/.agentdeck`).
 
 ## Agent sessions
 
@@ -223,15 +222,15 @@ restart it (DeckBridge does this itself for a deck it has paired before).
 
 **"No device found" / the deck stays dark.** Grant DeckBridge Input Monitoring, then
 `launchctl kickstart -k gui/$UID/com.agentdeck.deckbridge`. Check
-`~/Library/Logs/agentdeck-deckbridge.log`. Only one DeckBridge may run: quit any copy started
+`~/.agentdeck/logs/deckbridge.log`. Only one DeckBridge may run: quit any copy started
 by hand.
 
 **"Operation not permitted".** A TCC denial. Find the process in the message, then grant the
 matching permission from the table above (Automation and Accessibility are per app pair). If
 the checkout lives in `~/Downloads`, `~/Documents` or `~/Desktop`, macOS also asks before the
 Stream Deck app may read it; moving the checkout elsewhere avoids that. A binary that was
-downloaded rather than built may also be quarantined: `install.sh` clears that with
-`xattr -cr` and an ad-hoc signature.
+downloaded rather than built may also be quarantined: `install.sh` removes the quarantine
+flag from its DeckBridge copy.
 
 **The AgentDeck action is missing in the Stream Deck app.** The app only loads new plugins at
 startup: quit it completely and reopen it. With `--dev`, check that
