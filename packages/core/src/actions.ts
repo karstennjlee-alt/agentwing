@@ -148,6 +148,13 @@ export function press(deck: DeckConfig, slot: number): string {
         else sendKeys(session, key.keys!);
         return `${id}: sent`;
       }
+      case 'run': {
+        if (key.confirm && !takeArmed(slot)) return 'press again to run';
+        const active = readState().active;
+        const here = key.cwd ? expandHome(key.cwd) : ((active && readState().bindings[active]?.cwd) || expandHome('~'));
+        openNew(deck.terminal, key.label ?? key.command.slice(0, 16), `cd ${sq(here)} && ${key.command}`, deck.open_in);
+        return `ran ${key.command} in ${here}`;
+      }
       case 'open_app':
         if (spawnSync('/usr/bin/open', ['-a', key.app], { stdio: 'ignore' }).status === 0) return `opened ${key.app}`;
         if (!key.url) throw new PressError(`${key.app} isn't installed`);

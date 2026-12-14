@@ -36,12 +36,14 @@
   <p class="note" id="note"></p>
   <label class="row" data-for="send"><span>Command</span><input type="text" id="text" placeholder="/compact" maxlength="200" /></label>
   <label class="row" data-for="send"><span></span><input type="checkbox" id="enter" checked />Run it (press Enter)</label>
-  <label class="row" data-for="send"><span></span><input type="checkbox" id="confirm" />Press twice to send</label>
+  <label class="row" data-for="run"><span>Command</span><input type="text" id="command" placeholder="npm run dev" maxlength="300" /></label>
+  <label class="row" data-for="run"><span>Folder</span><input type="text" id="cwd" placeholder="the selected session’s" maxlength="300" /></label>
+  <label class="row" data-for="send run"><span></span><input type="checkbox" id="confirm" />Press twice to run</label>
   <label class="row" data-for="app"><span>App name</span><input type="text" id="app" placeholder="Visual Studio Code" maxlength="80" /></label>
   <label class="row" data-for="app"><span></span><input type="checkbox" id="show_label" />Show name under the icon</label>
   <label class="row" data-for="app url"><span id="urlLabel">Website</span><input type="text" id="url" placeholder="https://" maxlength="300" /></label>
   <label class="row" data-for="shortcut"><span>Shortcut</span><input type="text" id="shortcut" placeholder="Shortcuts name" maxlength="80" /></label>
-  <label class="row" data-for="send app url shortcut approve esc"><span>Label</span><input type="text" id="label" placeholder="optional" maxlength="16" /></label>
+  <label class="row" data-for="send run app url shortcut approve esc"><span>Label</span><input type="text" id="label" placeholder="optional" maxlength="16" /></label>
 
   <!-- App keys: the look every app key shares (theme.app_style in deck.yaml). -->
   <div data-mode="app">
@@ -91,7 +93,8 @@
     session: 'Shows one of your open Claude sessions; pressing it switches to that session, or starts a new one if the key is empty.',
     approve: 'Says yes to the selected session’s permission prompt. Only works while it is waiting for approval.',
     esc: 'Stops what the selected session is doing (sends Escape, like pressing Esc in Claude Code).',
-    send: 'Types a command into the selected session.',
+    send: 'Types a command into the selected session. Start it with ! to run it as a shell command there (like !git status).',
+    run: 'Runs a command in a new terminal window or tab (Deck settings → New sessions), in the folder given, else the selected session’s folder: ssh, a dev server, anything that keeps running.',
     app: 'Opens the app. If it isn’t installed, opens the website instead (optional).',
     url: 'Opens a web address in your browser.',
     shortcut: 'Runs a macOS Shortcut by name.',
@@ -189,8 +192,9 @@
   }
 
   function save() {
-    for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (!$(id).closest('[hidden]')) settings[id] = $(id).value;
-    if (!$('enter').closest('[hidden]')) { settings.enter = $('enter').checked; settings.confirm = $('confirm').checked; }
+    for (const id of ['text', 'command', 'cwd', 'app', 'url', 'shortcut', 'label']) if (!$(id).closest('[hidden]')) settings[id] = $(id).value;
+    if (!$('enter').closest('[hidden]')) settings.enter = $('enter').checked;
+    if (!$('confirm').closest('[hidden]')) settings.confirm = $('confirm').checked;
     if (!$('show_label').closest('[hidden]')) settings.show_label = $('show_label').checked;
     ws.send(JSON.stringify({ event: 'setSettings', context: ctx, payload: settings }));
   }
@@ -205,7 +209,7 @@
     $('note').textContent = NOTES[kind] || '';
     $('urlLabel').textContent = kind === 'url' ? 'Address' : 'If not installed';
     for (const el of document.querySelectorAll('[data-for]')) el.hidden = !el.dataset.for.split(' ').includes(kind);
-    for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (typeof settings[id] === 'string') $(id).value = settings[id];
+    for (const id of ['text', 'command', 'cwd', 'app', 'url', 'shortcut', 'label']) if (typeof settings[id] === 'string') $(id).value = settings[id];
     if (typeof settings.enter === 'boolean') $('enter').checked = settings.enter;
     if (typeof settings.confirm === 'boolean') $('confirm').checked = settings.confirm;
     if (typeof settings.show_label === 'boolean') $('show_label').checked = settings.show_label;

@@ -76,6 +76,10 @@ const ACTIONS: Record<string, ToKey> = {
     str(s.text)
       ? withLabel({ type: 'send', text: str(s.text), ...(s.enter === false ? { enter: false } : {}), ...(s.confirm === true ? { confirm: true } : {}) }, s)
       : null,
+  'com.agentdeck.run': (s) =>
+    str(s.command)
+      ? withLabel({ type: 'run', command: str(s.command), ...(str(s.cwd) ? { cwd: str(s.cwd) } : {}), ...(s.confirm === true ? { confirm: true } : {}) }, s)
+      : null,
   'com.agentdeck.app': (s) =>
     str(s.app)
       ? withLabel({ type: 'open_app', app: str(s.app), ...(str(s.url) ? { url: str(s.url) } : {}), ...(typeof s.show_label === 'boolean' ? { show_label: s.show_label } : {}) }, s)

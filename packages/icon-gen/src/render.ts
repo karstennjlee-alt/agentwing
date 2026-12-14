@@ -361,15 +361,7 @@ ${text('press again', 72, 104, 20, '#E5B566', { weight: 'bold' })}`;
   }
   // A shell command (`!git status`) or a prompt for Claude ("commit and push…") shows its
   // short label in up to two lines, tagged "shell" / "ask claude"; slash commands show as typed.
-  if (key.text && !key.text.startsWith('/') && key.label) {
-    const words = key.label.split(/\s+/);
-    const lines = words.length > 1 && key.label.length > 8 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [key.label];
-    const widest = Math.max(...lines.map((l) => l.length));
-    const size = Math.min(34, Math.floor(130 / (widest * 0.6)));
-    const top = lines.length === 2 ? 62 - size * 0.55 : 70;
-    const body = lines.map((l, i) => text(l, 72, top + i * size * 1.1, size, fg, { font: MONO, weight: 'bold' })).join('');
-    return `${body}${caption(key.text.startsWith('!') ? 'shell' : 'ask claude', muted)}`;
-  }
+  if (key.text && !key.text.startsWith('/') && key.label) return wordsKey(key.label, key.text.startsWith('!') ? 'shell' : 'ask claude', fg, muted);
   const big = key.text ?? key.keys!.map(glyphFor).join(' ');
   // One size for every slash command on the deck, set by the longest, so /model and /compact
   // match. Menlo is 0.6 em per character: the longest fills ~136 of the 144 units.
@@ -380,6 +372,30 @@ ${text('press again', 72, 104, 20, '#E5B566', { weight: 'bold' })}`;
   const size = Math.min(50, Math.floor(136 / (longest * 0.6)));
   const sub = key.label && key.text?.replace(/^\//, '') !== key.label ? caption(key.label) : '';
   return `${text(big, 72, sub ? 78 : 84, size, fg, { font: MONO, weight: 'bold' })}${sub}`;
+}
+
+/** A label in up to two lines of the command font, with a small tag under it. */
+function wordsKey(label: string, tag: string, fg: string, muted: string): string {
+  const words = label.split(/\s+/);
+  const half = Math.ceil(words.length / 2);
+  const lines = words.length > 1 && label.length > 8 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [label];
+  const widest = Math.max(...lines.map((l) => l.length));
+  const size = Math.min(34, Math.floor(130 / (widest * 0.6)));
+  const top = lines.length === 2 ? 62 - size * 0.55 : 70;
+  const body = lines.map((l, i) => text(l, 72, top + i * size * 1.1, size, fg, { font: MONO, weight: 'bold' })).join('');
+  return `${body}${caption(tag, muted)}`;
+}
+
+/** Run keys: their label (or the command), tagged "run"; armed like a confirm send key. */
+function runKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'run' }>, armed = false): string {
+  const { foreground: fg, muted } = deck.theme;
+  const label = key.label ?? key.command.split(/\s+/).slice(0, 2).join(' ');
+  if (armed) {
+    return `<rect x="4" y="4" width="136" height="136" rx="20" fill="none" stroke="#E5B566" stroke-width="5"/>
+${text(label, 72, 62, Math.min(34, Math.floor(124 / (label.length * 0.6))), fg, { font: MONO, weight: 'bold' })}
+${text('press again', 72, 104, 20, '#E5B566', { weight: 'bold' })}`;
+  }
+  return wordsKey(label, 'run', fg, muted);
 }
 
 function iconKey(deck: DeckConfig, key: KeyConfig, image: string | null, vector: { path: string; hex: string } | null, label: string): string {
@@ -443,6 +459,9 @@ export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = 
       break;
     case 'send':
       body = sendKey(deck, key, state.armed?.slot === slot);
+      break;
+    case 'run':
+      body = runKey(deck, key, state.armed?.slot === slot);
       break;
     case 'open_app': {
       if (state.appTest && slot >= 11 && slot <= 15) {

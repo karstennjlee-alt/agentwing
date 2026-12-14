@@ -22,6 +22,7 @@ const GLYPHS = {
   approve: (c) => `<circle cx="12" cy="12" r="8.5" ${line(c)}/><path d="M8 12.2l2.8 2.8L16.2 9.4" ${line(c)}/>`,
   esc: (c) => `<circle cx="12" cy="12" r="9" ${line(c)}/><rect x="8.5" y="8.5" width="7" height="7" rx="1.2" fill="${c}"/>`,
   send: (c) => `<rect x="3" y="5" width="18" height="14" rx="2.5" ${line(c)}/><path d="M7 10l2.5 2-2.5 2M12 15h5" ${line(c)}/>`,
+  run: (c) => `<rect x="3" y="5" width="18" height="14" rx="2.5" ${line(c)}/><path d="M9 9.5v5l4.5-2.5z" fill="${c}"/>`,
   app: (c) => `<g ${line(c)}><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></g>`,
   url: (c) => `<g ${line(c)}><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.2 3.6 8.5s-1 6.1-3.6 8.5c-2.6-2.4-3.6-5.2-3.6-8.5s1-6.1 3.6-8.5z"/></g>`,
   shortcut: (c) => `<path d="M13.5 3L5.5 13.5h6L10.5 21l8-10.5h-6z" ${line(c)}/>`,

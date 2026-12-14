@@ -60,6 +60,15 @@ export const keySchema = z.discriminatedUnion('type', [
       ...common,
     })
     .refine((k) => !!k.text !== !!k.keys, 'a send key needs exactly one of text or keys'),
+  /** Run a command in a new terminal window or tab (deck.terminal / deck.open_in), in `cwd`,
+   *  else the selected session's folder, else home: ssh, a dev server, anything long-running. */
+  z.object({
+    type: z.literal('run'),
+    command: line,
+    cwd: z.string().max(300).optional(),
+    confirm: z.boolean().optional(),
+    ...common,
+  }),
   z.object({
     type: z.literal('open_app'),
     app: z.string().min(1).max(80).regex(/^[^/\n]+$/),

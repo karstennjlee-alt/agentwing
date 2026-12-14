@@ -88,6 +88,22 @@
       ]
     },
     {
+      "Name": "Run Command",
+      "UUID": "com.agentdeck.run",
+      "Icon": "imgs/actions/run",
+      "Tooltip": "Run a command (ssh, npm run dev…) in a new terminal window or tab.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
       "Name": "Open App",
       "UUID": "com.agentdeck.app",
       "Icon": "imgs/actions/app",
