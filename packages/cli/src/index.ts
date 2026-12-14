@@ -16,7 +16,7 @@
 //   agentdeck set <name> <value>   change one of them in deck.yaml (validated) and re-render;
 //                                  <agent>.<field> changes one agent's own (default: remove costume)
 //   agentdeck status | doctor
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -324,4 +324,44 @@ function main(argv: string[]): number {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+/**
+ * agentdeck serve: stay running and take one command per stdin line (a JSON array of
+ * arguments), answering `@@done <code>` after each. The Stream Deck plugin keeps one of
+ * these warm for key presses: starting node and loading this bundle costs 0.3–2 s on a busy
+ * Mac, which every press used to pay. It exits when stdin closes, or (answering `@@stale`)
+ * when this file was rebuilt, so a new build is never served by old code.
+ */
+function serve(): void {
+  const built = statSync(self).mtimeMs;
+  let buf = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk: string) => {
+    buf += chunk;
+    for (let nl = buf.indexOf('\n'); nl >= 0; nl = buf.indexOf('\n')) {
+      const line = buf.slice(0, nl);
+      buf = buf.slice(nl + 1);
+      let stale = false;
+      try {
+        stale = statSync(self).mtimeMs !== built;
+      } catch {
+        stale = true;
+      }
+      if (stale) {
+        process.stdout.write('@@stale\n');
+        process.exit(0);
+      }
+      let code = 1;
+      try {
+        const argv = JSON.parse(line) as unknown;
+        if (Array.isArray(argv) && argv.every((a) => typeof a === 'string') && argv[0] !== 'serve') code = main(argv);
+      } catch (e) {
+        console.error((e as Error).stack);
+      }
+      process.stdout.write(`@@done ${code}\n`);
+    }
+  });
+  process.stdin.on('end', () => process.exit(0));
+}
+
+if (process.argv[2] === 'serve') serve();
+else process.exitCode = main(process.argv.slice(2));

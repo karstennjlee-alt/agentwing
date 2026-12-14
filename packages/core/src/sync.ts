@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 // Keep the agent keys in step with the Claude sessions actually open — in any terminal or
 // in the Claude desktop app. Each agent key shows one live session: a tmux session named
 // after the key binds to it; the rest fill free keys by rank (see rank()). Sessions that
@@ -8,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DeckConfig } from './config';
 import { frontApp, frontTty, tmuxClients } from './route';
-import { discover, isEditorChat, type Session } from './sessions';
+import { discover, isEditorChat, processPaths, type Session } from './sessions';
 import { updateState, type Binding, type DeckState } from './state';
 import { editorFrontPid } from './vscode';
 
@@ -281,6 +280,6 @@ function followEditor(s: DeckState): void {
 export function runningApps(deck: DeckConfig): string[] {
   const apps = [...new Set(Object.values(deck.keys).flatMap((k) => (k.type === 'open_app' ? [k.app] : [])))];
   if (apps.length === 0) return [];
-  const comms = execFileSync('/bin/ps', ['-axo', 'comm='], { encoding: 'utf8', maxBuffer: 16 << 20 });
+  const comms = processPaths();
   return apps.filter((a) => comms.includes(`/${a}.app/Contents/MacOS/`)).sort();
 }

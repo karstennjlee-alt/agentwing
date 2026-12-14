@@ -254,13 +254,87 @@ const held = new Map<string, ReturnType<typeof setTimeout>>();
 function run(entry: { act: KeyAction<Settings>; slot: number }, cmd: 'press' | 'hold', device: string): void {
   appendFileSync(join(ROOT, 'events.log'), `${new Date().toISOString()} ${cmd} ${entry.slot} device ${device}\n`);
   if (!existsSync(CLI)) return;
-  execFile(CLI, [cmd, String(entry.slot)], { timeout: 15_000 }, (err) => {
-    if (err) {
-      streamDeck.logger.warn(`slot ${entry.slot}: ${err.message}`);
-      void entry.act.showAlert();
-    }
-  });
+  const done = (ok: boolean, why: string): void => {
+    if (ok) return;
+    streamDeck.logger.warn(`slot ${entry.slot}: ${why}`);
+    void entry.act.showAlert();
+  };
+  if (warm.send([cmd, String(entry.slot)], done)) return;
+  execFile(CLI, [cmd, String(entry.slot)], { timeout: 15_000 }, (err) => done(!err, err?.message ?? ''));
 }
+
+/**
+ * A warm `agentdeck serve` for key presses: starting node and loading the CLI costs 0.3–2 s,
+ * which every press used to pay before anything happened. Commands run one at a time; if it
+ * isn't up, is busy for too long, or was rebuilt (`@@stale`), presses fall back to a fresh
+ * CLI and a new one is started for next time.
+ */
+const warm = (() => {
+  type Job = { argv: string[]; cb: (ok: boolean, why: string) => void; sent: number };
+  let child: ReturnType<typeof spawn> | null = null;
+  let queue: Job[] = [];
+  let out = '';
+  const fallback = (job: Job): void => {
+    execFile(CLI, job.argv, { timeout: 15_000 }, (err) => job.cb(!err, err?.message ?? ''));
+  };
+  const drop = (): void => {
+    const c = child;
+    child = null;
+    c?.kill();
+    const pending = queue;
+    queue = [];
+    pending.forEach(fallback);
+  };
+  const start = (): void => {
+    if (child || !existsSync(CLI)) return;
+    const c = spawn(CLI, ['serve'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    child = c;
+    out = '';
+    c.stdout!.setEncoding('utf8');
+    c.stdout!.on('data', (chunk: string) => {
+      out += chunk;
+      for (let nl = out.indexOf('\n'); nl >= 0; nl = out.indexOf('\n')) {
+        const line = out.slice(0, nl);
+        out = out.slice(nl + 1);
+        if (line === '@@stale') {
+          if (child === c) drop();
+          start();
+        } else if (line.startsWith('@@done ') && child === c) {
+          const job = queue.shift();
+          job?.cb(line === '@@done 0', `exit ${line.slice(7)}`);
+          if (queue[0]) writeJob(c, queue[0]);
+        }
+      }
+    });
+    c.on('exit', () => {
+      if (child === c) drop();
+    });
+    c.on('error', () => {
+      if (child === c) drop();
+    });
+  };
+  const writeJob = (c: NonNullable<typeof child>, job: Job): void => {
+    job.sent = Date.now();
+    c.stdin!.write(`${JSON.stringify(job.argv)}\n`);
+  };
+  // A command stuck for 15 s: give up on this one and start over.
+  setInterval(() => {
+    if (queue[0] && queue[0].sent && Date.now() - queue[0].sent > 15_000) drop();
+  }, 1000).unref();
+  start();
+  return {
+    send(argv: string[], cb: Job['cb']): boolean {
+      start();
+      if (!child) return false;
+      // Busy with a slow command: don't make a press wait behind it.
+      if (queue.length >= 2) return false;
+      const job: Job = { argv, cb, sent: 0 };
+      queue.push(job);
+      if (queue.length === 1) writeJob(child, job);
+      return true;
+    },
+  };
+})();
 
 for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentDeckAction(uuid, toKey));
 

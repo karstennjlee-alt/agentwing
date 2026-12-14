@@ -51,10 +51,22 @@ interface Proc {
   args: string;
 }
 
+/** The last `ps` listing (every process's executable path) and when it was taken. */
+let lastPs: { at: number; out: string } | null = null;
+
+/** Every process's executable path, one per line: reuses a listing under a second old (ps is slow on a busy Mac). */
+export function processPaths(): string {
+  if (lastPs && Date.now() - lastPs.at < 1000) return lastPs.out;
+  const out = execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,tty=,comm='], { encoding: 'utf8', maxBuffer: 16 << 20 });
+  lastPs = { at: Date.now(), out };
+  return out;
+}
+
 export function processTable(): Map<number, Proc> {
   // Two passes: executable paths for every process (cheap), full command lines only for
   // processes on a terminal (reading every process's arguments is the slow part of ps).
   const out = execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,tty=,comm='], { encoding: 'utf8', maxBuffer: 16 << 20 });
+  lastPs = { at: Date.now(), out };
   const table = new Map<number, Proc>();
   for (const line of out.split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
