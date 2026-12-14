@@ -29,6 +29,9 @@ export const FONTS = ['helvetica', 'avenir', 'avenir-condensed', 'sf-compact', '
 export const DANCES = ['haidilao', 'classic', 'moonwalk', 'robot', 'disco', 'sprinkler', 'victory', 'random'] as const;
 export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze', 'wave', 'coffee', 'boba'] as const;
 export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'halo', 'crown'] as const;
+export const APP_STYLES = ['classic', 'big', 'icon', 'logo'] as const;
+export const TERMINALS = ['terminal', 'iterm', 'ghostty'] as const;
+export const OPEN_IN = ['window', 'tab'] as const;
 
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
 
@@ -100,7 +103,7 @@ export const deckSchema = z
       /** Command keys (/compact …). */
       command_font: z.enum(FONTS).default('menlo'),
       /** App keys: classic (icon + label), big (larger icon), icon (icon only), logo (flat brand logo). */
-      app_style: z.enum(['classic', 'big', 'icon', 'logo']).default('icon'),
+      app_style: z.enum(APP_STYLES).default('icon'),
       /** How the mascots dance (`agentdeck dance`): the Haidilao dance (科目三), or the original bounce. */
       dance: z.enum(DANCES).default('haidilao'),
       /** The dance when a session finishes. */
@@ -112,9 +115,9 @@ export const deckSchema = z
       /** Tempo of the Haidilao dance in beats per minute: every step lands on a beat. */
       dance_bpm: z.number().min(60).max(200).default(132),
     }),
-    terminal: z.enum(['terminal', 'iterm', 'ghostty']).default('terminal'),
+    terminal: z.enum(TERMINALS).default('terminal'),
     /** Whether a new session opens in its own window or as a tab in the front window. */
-    open_in: z.enum(['window', 'tab']).default('window'),
+    open_in: z.enum(OPEN_IN).default('window'),
     /** How an agent key starts a new session: a plain terminal tab, or inside tmux. */
     launch: z.enum(['terminal', 'tmux']).default('terminal'),
     /** Also show Claude desktop app sessions (they can be shown, not typed into). */

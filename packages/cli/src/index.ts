@@ -10,6 +10,8 @@
 //   agentdeck sync                 bind running agent CLIs to agent keys; re-render on change
 //   agentdeck dance [secs] [agent…] make the mascots dance (they also do when a task finishes)
 //   agentdeck sessions             list the agent CLIs found running (read-only)
+//   agentdeck get [--json]         print the deck-wide settings (terminal, open_in, theme.font …)
+//   agentdeck set <name> <value>   change one of them in deck.yaml (validated) and re-render
 //   agentdeck status | doctor
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -20,6 +22,10 @@ import {
   dance,
   setDeckKey,
   setThemeValue,
+  DECK_SETTINGS,
+  SettingError,
+  deckSettings,
+  setDeckSetting,
   DANCES,
   keyAt,
   runningApps,
@@ -213,6 +219,21 @@ function main(argv: string[]): number {
         console.log(`font ${args[0]}${args[1] ? `, commands ${args[1]}` : ''}`);
         return 0;
       }
+      case 'get': {
+        // agentdeck get [--json] — the deck-wide settings (the Stream Deck settings panel reads --json).
+        const now = deckSettings();
+        if (args[0] === '--json') console.log(JSON.stringify(now));
+        else for (const [name, v] of Object.entries(now)) console.log(`${name}: ${v}`);
+        return 0;
+      }
+      case 'set': {
+        // agentdeck set <name> <value> — e.g. `set terminal ghostty`, `set costume santa`.
+        if (args.length !== 2) throw new PressError(`usage: agentdeck set <name> <value>\n  names: ${Object.keys(DECK_SETTINGS).join(', ')}`);
+        const { name, value } = setDeckSetting(args[0]!, args[1]!);
+        render();
+        console.log(`${name}: ${value}`);
+        return 0;
+      }
       case 'sessions':
         for (const x of discover()) console.log(`${x.cli}\tpid ${x.pid}\t${x.tty || '(chat)'}\t${x.host}${x.pane ? ` ${x.tmuxSession}:${x.pane}` : ''}\t${x.cwd ?? '?'}`);
         return 0;
@@ -256,11 +277,11 @@ function main(argv: string[]): number {
       case 'doctor':
         return doctor(HOOK_EVENTS, repoRoot);
       default:
-        console.log('usage: agentdeck <init|render|sync|sessions|dance|set-key|font|press|select|state|hook|hooks-config|codex-notify|status|doctor>');
+        console.log('usage: agentdeck <init|render|sync|sessions|dance|get|set|set-key|font|press|select|state|hook|hooks-config|codex-notify|status|doctor>');
         return cmd ? 1 : 0;
     }
   } catch (e) {
-    console.error(e instanceof PressError ? e.message : (e as Error).stack);
+    console.error(e instanceof PressError || e instanceof SettingError ? e.message : (e as Error).stack);
     return 1;
   }
 }

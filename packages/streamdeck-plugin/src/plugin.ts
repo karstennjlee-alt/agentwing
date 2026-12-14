@@ -242,6 +242,30 @@ function run(entry: { act: KeyAction<Settings>; slot: number }, cmd: 'press' | '
 
 for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentDeckAction(uuid, toKey));
 
+// The settings panel's "Deck settings": it asks for the current values when it opens
+// ({ deck: 'get' }) and sends each change ({ deck: 'set', name, value }). Both go through the
+// CLI, so deck.yaml stays the one place they live; the reply is always the values as they
+// now stand (plus the error, if a change was refused), so the panel never shows a stale state.
+streamDeck.ui.onSendToPlugin<{ deck?: string; name?: string; value?: string | boolean | number }>((ev) => {
+  const msg = ev.payload;
+  if (!existsSync(CLI) || (msg.deck !== 'get' && msg.deck !== 'set')) return;
+  const reply = (error?: string): void =>
+    void execFile(CLI, ['get', '--json'], { timeout: 15_000 }, (err, out) => {
+      let values: Record<string, string | number | boolean> | null = null;
+      try {
+        values = err ? null : (JSON.parse(out) as Record<string, string | number | boolean>);
+      } catch {
+        /* sent as null: the panel says deck.yaml could not be read */
+      }
+      void streamDeck.ui.sendToPropertyInspector({ deck: 'values', values, error: error ?? (err ? 'could not read deck.yaml' : null) });
+    });
+  if (msg.deck === 'get' || typeof msg.name !== 'string') return reply();
+  execFile(CLI, ['set', msg.name, String(msg.value)], { timeout: 15_000 }, (err, _out, stderr) => {
+    if (err) streamDeck.logger.warn(`set ${msg.name}: ${(stderr || err.message).split('\n')[0]}`);
+    reply(err ? (stderr || err.message).split('\n')[0] : undefined);
+  });
+});
+
 // Watch the render dir. Writers rename finished files into place, so one event per
 // update; a short debounce folds bursts (a full re-render touches all 15 files).
 mkdirSync(RENDER_DIR, { recursive: true });

@@ -4,6 +4,7 @@ export * from './hooks';
 export * from './paths';
 export * from './route';
 export * from './sessions';
+export * from './settings';
 export * from './state';
 export * from './sync';
 export * from './terminal';

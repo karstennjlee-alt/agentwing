@@ -130,3 +130,29 @@ export function setThemeValue(name: string, value: string, file = paths.deck): v
   parseDeck(next);
   writeAtomic(file, next);
 }
+
+/**
+ * Set one top-level scalar (`terminal: ghostty`) in deck.yaml, validated. An existing line
+ * keeps its trailing comment; a missing key goes after the last top-level scalar line (the
+ * settings block above `agents:`), so the comments around it are left alone.
+ */
+export function setTopValue(name: string, value: string, file = paths.deck): void {
+  const source = readFileSync(file, 'utf8');
+  const lines = source.split('\n');
+  const line = `${name}: ${value}`;
+  const at = lines.findIndex((l) => new RegExp(`^${name}:`).test(l));
+  if (at >= 0) {
+    const comment = /\s#.*$/.exec(lines[at]!)?.[0] ?? '';
+    lines[at] = line + comment;
+  } else {
+    // Last `key: value` line at the top level (not a block opener like `theme:`).
+    let last = -1;
+    lines.forEach((l, i) => {
+      if (/^[a-z_]+:\s*[^\s#]/.test(l)) last = i;
+    });
+    lines.splice(last + 1, 0, line);
+  }
+  const next = lines.join('\n');
+  parseDeck(next);
+  writeAtomic(file, next);
+}
