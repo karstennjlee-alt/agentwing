@@ -31,6 +31,8 @@ export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze',
 export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'halo', 'crown'] as const;
 export const APP_STYLES = ['classic', 'big', 'icon', 'logo'] as const;
 export const TERMINALS = ['terminal', 'iterm', 'ghostty'] as const;
+/** Mascot sprites; Claude sessions always show one of the crab-* ones. */
+export const MASCOT_NAMES = ['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round', 'codex', 'gemini', 'robot'] as const;
 export const OPEN_IN = ['window', 'tab'] as const;
 
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');
@@ -84,7 +86,7 @@ const agentSchema = z.object({
   label: z.string().max(16),
   cli: z.string(),
   color: hex,
-  mascot: z.enum(['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round', 'codex', 'gemini', 'robot']).default('robot'),
+  mascot: z.enum(MASCOT_NAMES).default('robot'),
   costume: z.enum(COSTUME_NAMES).optional(),
   badge: z.string().max(2),
   cwd: z.string().default('~'),

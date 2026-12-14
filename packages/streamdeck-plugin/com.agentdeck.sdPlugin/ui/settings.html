@@ -1,8 +1,13 @@
 <!doctype html>
 <!-- AgentDeck settings panel, one page for every AgentDeck action: shows the fields the
      selected action uses and saves them as the action's settings. The plugin turns those
-     into the key's entry in ~/.agentdeck/deck.yaml. Below them, "Deck settings" changes
-     deck-wide settings in deck.yaml itself (through the plugin and `agentdeck set`).
+     into the key's entry in ~/.agentdeck/deck.yaml. Settings kept in deck.yaml itself go
+     through the plugin and `agentdeck set`, and only show where they make sense:
+       agent (crab) keys  "This crab" (its own name, colour, design, costume, start folder)
+                          + Deck settings: New sessions, Sessions shown, Look
+       app keys           the key's fields + the style of all app keys
+       every other key    a collapsed Deck settings: New sessions, Sessions shown, Look
+     Changing a dance, idle animation or costume plays a short preview on the deck.
      No external scripts. -->
 <html>
 <head>
@@ -13,12 +18,16 @@
   .row { display: flex; align-items: center; margin: 6px 0; }
   .row > span { width: 96px; flex: none; color: #9a9a9a; }
   .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font: inherit; }
-  .row input[type=checkbox] { margin: 0 6px 0 0; }
+  .row input[type=checkbox], .row input[type=radio] { margin: 0 6px 0 0; }
+  .row input[type=color] { width: 44px; height: 22px; padding: 0; background: #3d3d3d; border: 1px solid #555; border-radius: 3px; }
   .row select { flex: 1; min-width: 0; background: #3d3d3d; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 3px 4px; font: inherit; }
+  .row .opt { display: inline-flex; align-items: center; margin-right: 12px; color: #cfcfcf; }
   .note { color: #8a8a8a; margin: 8px 0 2px; line-height: 1.4; }
-  details { margin-top: 12px; border-top: 1px solid #3a3a3a; padding-top: 8px; }
+  .hint { color: #8a8a8a; margin: -2px 0 4px 96px; line-height: 1.35; font-size: 11px; }
+  details, #crab { margin-top: 12px; border-top: 1px solid #3a3a3a; padding-top: 8px; }
   summary { cursor: pointer; color: #cfcfcf; font-weight: 600; }
   h4 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; color: #8a8a8a; text-transform: uppercase; letter-spacing: .04em; }
+  #crab > h4:first-child { margin-top: 0; }
   #deckError { color: #e5806b; }
   [hidden] { display: none !important; }
 </style>
@@ -34,9 +43,32 @@
   <label class="row" data-for="shortcut"><span>Shortcut</span><input type="text" id="shortcut" placeholder="Shortcuts name" maxlength="80" /></label>
   <label class="row" data-for="send app url shortcut approve esc"><span>Label</span><input type="text" id="label" placeholder="optional" maxlength="16" /></label>
 
-  <!-- Deck-wide settings: the same for every key, kept in ~/.agentdeck/deck.yaml. Each
-       control's data-deck names the setting; options are filled in from DECK below. -->
-  <details id="deck">
+  <!-- App keys: the look every app key shares (theme.app_style in deck.yaml). -->
+  <div data-mode="app">
+    <label class="row"><span>App key style</span><select data-deck="theme.app_style" disabled></select></label>
+    <p class="hint">For all app keys.</p>
+  </div>
+
+  <!-- Agent keys: this crab's own values (agents.<id> in deck.yaml). Filled in once the
+       plugin says which agent the key shows. -->
+  <div id="crab" hidden>
+    <h4>This crab</h4>
+    <label class="row"><span>Name</span><input type="text" data-agent="label" maxlength="16" placeholder="Agent 1" /></label>
+    <label class="row"><span>Colour</span><input type="color" data-agent="color" /></label>
+    <label class="row"><span>Crab</span><select data-agent="mascot"></select></label>
+    <label class="row"><span>Costume</span><select id="costume"></select></label>
+    <div class="row"><span></span>
+      <label class="opt"><input type="radio" name="scope" value="crab" />This crab only</label>
+      <label class="opt"><input type="radio" name="scope" value="all" />All crabs</label>
+    </div>
+    <p class="hint" id="costumeHint" hidden></p>
+    <label class="row"><span>Start folder</span><input type="text" data-agent="cwd" placeholder="~/code/project" maxlength="300" /></label>
+    <p class="hint">Where a new session on this key starts.</p>
+  </div>
+
+  <!-- Deck-wide settings: the same for every key. Each control's data-deck names the
+       setting; options are filled in from DECK below. -->
+  <details id="deck" data-mode="crab other">
     <summary>Deck settings</summary>
     <p class="note">These apply to the whole deck, not just this key.</p>
     <h4>New sessions</h4>
@@ -46,13 +78,13 @@
     <label class="row"><span></span><input type="checkbox" data-deck="editor_sessions" disabled />VS Code / Cursor panel chats</label>
     <label class="row"><span></span><input type="checkbox" data-deck="desktop_sessions" disabled />Claude desktop app sessions</label>
     <h4>Look</h4>
-    <label class="row"><span>Costume</span><select data-deck="theme.costume" disabled></select></label>
+    <label class="row" data-mode="other"><span>Costume</span><select data-deck="theme.costume" disabled></select></label>
     <label class="row"><span>When idle</span><select data-deck="theme.idle" disabled></select></label>
-    <label class="row"><span>Dance when done</span><select data-deck="theme.done_dance" disabled></select></label>
+    <label class="row"><span>Dance</span><select data-deck="theme.dance" disabled></select></label>
+    <label class="row"><span>When done</span><select data-deck="theme.done_dance" disabled></select></label>
     <label class="row"><span>Font</span><select data-deck="theme.font" disabled></select></label>
-    <label class="row"><span>App keys</span><select data-deck="theme.app_style" disabled></select></label>
-    <p class="note" id="deckError" hidden></p>
   </details>
+  <p class="note" id="deckError" hidden></p>
 <script>
   const NOTES = {
     slot: 'Runs whatever ~/.agentdeck/deck.yaml says for this key.',
@@ -64,61 +96,121 @@
     url: 'Opens a web address in your browser.',
     shortcut: 'Runs a macOS Shortcut by name.',
   };
-  // Choices for the deck settings, value → friendly name (values as in deck.yaml's schema).
+  // Choices for the deck.yaml settings, value → friendly name (values as in deck.yaml's schema).
   const DANCE_NAMES = { victory: 'Victory', haidilao: 'Haidilao (科目三)', classic: 'Classic bounce', moonwalk: 'Moonwalk', robot: 'Robot', disco: 'Disco', sprinkler: 'Sprinkler', random: 'Surprise me' };
+  const COSTUMES = { none: 'None', santa: 'Santa hat', chef: 'Chef’s hat', sunglasses: 'Sunglasses', party: 'Party hat', headphones: 'Headphones', halo: 'Halo', crown: 'Crown' };
+  const TERMINAL_NAMES = { terminal: 'Terminal', iterm: 'iTerm', ghostty: 'Ghostty' };
   const DECK = {
-    terminal: { terminal: 'Terminal', iterm: 'iTerm', ghostty: 'Ghostty' },
+    terminal: TERMINAL_NAMES,
     open_in: { window: 'A new window', tab: 'A tab in the front window' },
-    'theme.costume': { none: 'None', santa: 'Santa hat', chef: 'Chef’s hat', sunglasses: 'Sunglasses', party: 'Party hat', headphones: 'Headphones', halo: 'Halo', crown: 'Crown' },
+    'theme.costume': COSTUMES,
     'theme.idle': { shuffle: 'A bit of everything', none: 'Stay still', blink: 'Blink', look: 'Look around', yawn: 'Yawn', tap: 'Tap a foot', doze: 'Doze off', wave: 'Wave', coffee: 'Coffee break', boba: 'Boba break' },
+    'theme.dance': DANCE_NAMES,
     'theme.done_dance': DANCE_NAMES,
     'theme.font': { helvetica: 'Helvetica', avenir: 'Avenir', 'avenir-condensed': 'Avenir Condensed', 'sf-compact': 'SF Compact', menlo: 'Menlo', georgia: 'Georgia', charter: 'Charter', rockwell: 'Rockwell', clarendon: 'Clarendon', typewriter: 'Typewriter' },
     'theme.app_style': { icon: 'Icon only', big: 'Big icon', classic: 'Icon and name', logo: 'Flat logo' },
   };
-  let ws, ctx, action, settings = {};
+  // Claude sessions always show a crab; the other sprites only name a value set by hand.
+  const CRABS = { crab: 'Classic crab', 'crab-alt': 'Claws-up crab', 'crab-stalk': 'Stalk-eyed crab', 'crab-fists': 'Boxer crab', 'crab-round': 'Round crab' };
+  const OTHER_MASCOTS = { robot: 'Robot', codex: 'Codex bot', gemini: 'Octopus' };
+
+  let ws, ctx, action, kind, settings = {};
+  let agent = null;          // this key's agent, as the plugin last reported it
+  let themeCostume = 'none';
+  let scope = null;          // costume scope on a crab key: 'crab' | 'all' (null: not chosen yet)
+  const $ = (id) => document.getElementById(id);
   const toPlugin = (payload) => ws.send(JSON.stringify({ event: 'sendToPlugin', action, context: ctx, payload }));
+  const setDeck = (name, value) => toPlugin({ deck: 'set', name, value });
+
+  /** Fill a select with value → name pairs; a value set by hand that the list doesn't name still shows. */
+  function fill(el, names, value) {
+    el.textContent = '';
+    for (const [v, n] of Object.entries(names)) el.add(new Option(n, v));
+    if (value !== undefined && value !== null && ![...el.options].some((o) => o.value === String(value))) el.add(new Option(String(value), String(value)));
+    if (value !== undefined && value !== null) el.value = String(value);
+  }
+
+  /** Which settings this key shows: crab (a key showing an agent), app, or other. */
+  const mode = () => (agent && (kind === 'session' || kind === 'slot') ? 'crab' : kind === 'app' ? 'app' : 'other');
+  function layout() {
+    const m = mode();
+    for (const el of document.querySelectorAll('[data-mode]')) el.hidden = !el.dataset.mode.split(' ').includes(m);
+    $('crab').hidden = !(m === 'crab' && agent);
+  }
+
+  // Terminal apps: the ones installed, and always the one chosen even if it isn't.
+  function showTerminals(terminals, current) {
+    const el = document.querySelector('[data-deck="terminal"]');
+    const list = Array.isArray(terminals) ? terminals : Object.keys(TERMINAL_NAMES).map((id) => ({ id }));
+    const names = {};
+    for (const t of list) names[t.id] = t.id === 'ghostty' && t.tabs === false ? 'Ghostty (update to 1.4+ for tabs)' : TERMINAL_NAMES[t.id] || t.id;
+    if (current && !names[current]) names[current] = `${TERMINAL_NAMES[current] || current} (not installed)`;
+    fill(el, names, current);
+  }
+
+  // This crab: its own values, and the costume with its scope.
+  function showCrab() {
+    if (!agent) return;
+    for (const el of document.querySelectorAll('[data-agent]')) {
+      if (el === document.activeElement) continue; // don't overwrite what is being typed
+      const v = agent[el.dataset.agent];
+      if (el.dataset.agent === 'mascot') fill(el, String(v).startsWith('crab') ? CRABS : { ...CRABS, ...OTHER_MASCOTS }, v);
+      else el.value = v ?? '';
+    }
+    if (scope === null) scope = agent.costume ? 'crab' : 'all';
+    for (const r of document.querySelectorAll('input[name=scope]')) r.checked = r.value === scope;
+    const all = COSTUMES[themeCostume] || themeCostume;
+    const sel = $('costume');
+    if (scope === 'crab') fill(sel, { '': `Same as all crabs (${all})`, ...COSTUMES }, agent.costume ?? '');
+    else fill(sel, COSTUMES, themeCostume);
+    const hint = $('costumeHint');
+    hint.hidden = !(scope === 'all' && agent.costume);
+    if (agent.costume) hint.textContent = `This crab keeps its own (${COSTUMES[agent.costume] || agent.costume}). Choose “This crab only”, then “Same as all crabs” to follow the others.`;
+  }
+
   // Show the values the plugin read from deck.yaml (after opening, and after every change).
-  function showDeck({ values, error }) {
-    const err = document.getElementById('deckError');
+  function showDeck({ values, terminals, agent: a, error }) {
+    const err = $('deckError');
     err.hidden = !error && !!values;
     err.textContent = error || (values ? '' : 'Could not read ~/.agentdeck/deck.yaml.');
     if (!values) return;
+    agent = a && typeof a === 'object' ? a : null;
+    themeCostume = values['theme.costume'] ?? 'none';
+    showTerminals(terminals, values.terminal);
     for (const el of document.querySelectorAll('[data-deck]')) {
       const v = values[el.dataset.deck];
       if (v === undefined) continue;
       if (el.type === 'checkbox') el.checked = v === true;
-      else {
-        // A value set by hand that the list doesn't name still shows as itself.
-        if (![...el.options].some((o) => o.value === String(v))) el.add(new Option(String(v), String(v)));
-        el.value = String(v);
-      }
+      else if (el.dataset.deck !== 'terminal') fill(el, DECK[el.dataset.deck], v);
       el.disabled = false;
     }
+    layout();
+    showCrab();
   }
-  for (const el of document.querySelectorAll('select[data-deck]')) {
-    for (const [value, name] of Object.entries(DECK[el.dataset.deck])) el.add(new Option(name, value));
-  }
+
   function save() {
-    const v = (id) => document.getElementById(id);
-    for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (!v(id).closest('[hidden]')) settings[id] = v(id).value;
-    if (!v('enter').closest('[hidden]')) { settings.enter = v('enter').checked; settings.confirm = v('confirm').checked; }
-    if (!v('show_label').closest('[hidden]')) settings.show_label = v('show_label').checked;
+    for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (!$(id).closest('[hidden]')) settings[id] = $(id).value;
+    if (!$('enter').closest('[hidden]')) { settings.enter = $('enter').checked; settings.confirm = $('confirm').checked; }
+    if (!$('show_label').closest('[hidden]')) settings.show_label = $('show_label').checked;
     ws.send(JSON.stringify({ event: 'setSettings', context: ctx, payload: settings }));
   }
+
   // Called by the Stream Deck app.
   window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
     ctx = uuid;
     const info = JSON.parse(actionInfo);
     action = info.action;
-    const kind = info.action.split('.').pop();
+    kind = info.action.split('.').pop();
     settings = info.payload.settings || {};
-    document.getElementById('note').textContent = NOTES[kind] || '';
-    document.getElementById('urlLabel').textContent = kind === 'url' ? 'Address' : 'If not installed';
+    $('note').textContent = NOTES[kind] || '';
+    $('urlLabel').textContent = kind === 'url' ? 'Address' : 'If not installed';
     for (const el of document.querySelectorAll('[data-for]')) el.hidden = !el.dataset.for.split(' ').includes(kind);
-    for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (typeof settings[id] === 'string') document.getElementById(id).value = settings[id];
-    if (typeof settings.enter === 'boolean') document.getElementById('enter').checked = settings.enter;
-    if (typeof settings.confirm === 'boolean') document.getElementById('confirm').checked = settings.confirm;
-    if (typeof settings.show_label === 'boolean') document.getElementById('show_label').checked = settings.show_label;
+    for (const id of ['text', 'app', 'url', 'shortcut', 'label']) if (typeof settings[id] === 'string') $(id).value = settings[id];
+    if (typeof settings.enter === 'boolean') $('enter').checked = settings.enter;
+    if (typeof settings.confirm === 'boolean') $('confirm').checked = settings.confirm;
+    if (typeof settings.show_label === 'boolean') $('show_label').checked = settings.show_label;
+    for (const el of document.querySelectorAll('select[data-deck]')) fill(el, DECK[el.dataset.deck]);
+    layout();
     ws = new WebSocket('ws://127.0.0.1:' + port);
     ws.onopen = () => {
       ws.send(JSON.stringify({ event: registerEvent, uuid }));
@@ -128,16 +220,28 @@
       const msg = JSON.parse(e.data);
       if (msg.event === 'sendToPropertyInspector' && msg.payload && msg.payload.deck === 'values') showDeck(msg.payload);
     };
-    // Deck settings start open on session (agent) keys; after that, as the user last left them.
-    const deck = document.getElementById('deck');
+    // Deck settings start open on agent keys (then as the user last left them there), and
+    // closed on every other key.
+    const deck = $('deck');
     const open = localStorage.getItem('deckOpen');
-    deck.open = open === null ? kind === 'session' : open === '1';
-    deck.addEventListener('toggle', () => localStorage.setItem('deckOpen', deck.open ? '1' : '0'));
+    deck.open = kind === 'session' && open !== '0';
+    deck.addEventListener('toggle', () => { if (mode() === 'crab') localStorage.setItem('deckOpen', deck.open ? '1' : '0'); });
     for (const el of document.querySelectorAll('[data-deck]')) {
-      el.addEventListener('change', () => toPlugin({ deck: 'set', name: el.dataset.deck, value: el.type === 'checkbox' ? el.checked : el.value }));
+      el.addEventListener('change', () => setDeck(el.dataset.deck, el.type === 'checkbox' ? el.checked : el.value));
     }
+    // This crab: each field saves when it is done changing (Enter, leaving the field, or
+    // closing the colour picker); the costume goes to the crab or to all, by the scope.
+    for (const el of document.querySelectorAll('[data-agent]')) {
+      el.addEventListener('change', () => { if (agent) setDeck(`${agent.id}.${el.dataset.agent}`, el.value.trim()); });
+    }
+    $('costume').addEventListener('change', (e) => {
+      if (!agent) return;
+      if (scope === 'crab') setDeck(`${agent.id}.costume`, e.target.value || 'default');
+      else setDeck('theme.costume', e.target.value);
+    });
+    for (const r of document.querySelectorAll('input[name=scope]')) r.addEventListener('change', () => { scope = r.value; showCrab(); });
     let t;
-    for (const el of document.querySelectorAll('input:not([data-deck])')) {
+    for (const el of document.querySelectorAll('input:not([data-deck]):not([data-agent]):not([name=scope])')) {
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => { clearTimeout(t); t = setTimeout(save, el.type === 'checkbox' ? 0 : 400); });
     }
   };

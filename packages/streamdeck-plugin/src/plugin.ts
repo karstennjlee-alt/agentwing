@@ -242,29 +242,63 @@ function run(entry: { act: KeyAction<Settings>; slot: number }, cmd: 'press' | '
 
 for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentDeckAction(uuid, toKey));
 
-// The settings panel's "Deck settings": it asks for the current values when it opens
-// ({ deck: 'get' }) and sends each change ({ deck: 'set', name, value }). Both go through the
-// CLI, so deck.yaml stays the one place they live; the reply is always the values as they
-// now stand (plus the error, if a change was refused), so the panel never shows a stale state.
-streamDeck.ui.onSendToPlugin<{ deck?: string; name?: string; value?: string | boolean | number }>((ev) => {
+// The settings panel's "Deck settings" (and, on an agent key, "This crab"): it asks for the
+// current values when it opens ({ deck: 'get' }) and sends each change ({ deck: 'set', name,
+// value }). Both go through the CLI, so deck.yaml stays the one place they live; the reply is
+// always the values as they now stand (plus the terminal apps installed, the key's agent if it
+// has one, and the error if a change was refused), so the panel never shows a stale state.
+type PanelPayload = Parameters<typeof streamDeck.ui.sendToPropertyInspector>[0];
+type DeckMsg = { deck?: string; name?: string; value?: string | boolean | number };
+streamDeck.ui.onSendToPlugin<DeckMsg>((ev) => {
   const msg = ev.payload;
   if (!existsSync(CLI) || (msg.deck !== 'get' && msg.deck !== 'set')) return;
+  const slot = keys.get(ev.action.id)?.slot;
   const reply = (error?: string): void =>
-    void execFile(CLI, ['get', '--json'], { timeout: 15_000 }, (err, out) => {
-      let values: Record<string, string | number | boolean> | null = null;
+    void execFile(CLI, ['get', '--json', ...(slot ? ['--slot', String(slot)] : [])], { timeout: 15_000 }, (err, out) => {
+      let values: Record<string, unknown> | null = null;
       try {
-        values = err ? null : (JSON.parse(out) as Record<string, string | number | boolean>);
+        values = err ? null : (JSON.parse(out) as Record<string, unknown>);
       } catch {
         /* sent as null: the panel says deck.yaml could not be read */
       }
-      void streamDeck.ui.sendToPropertyInspector({ deck: 'values', values, error: error ?? (err ? 'could not read deck.yaml' : null) });
+      const { terminals, agent, ...rest } = values ?? {};
+      const payload = { deck: 'values', values: values ? rest : null, terminals: terminals ?? null, agent: agent ?? null, error: error ?? (err ? 'could not read deck.yaml' : null) };
+      void streamDeck.ui.sendToPropertyInspector(payload as PanelPayload);
     });
   if (msg.deck === 'get' || typeof msg.name !== 'string') return reply();
-  execFile(CLI, ['set', msg.name, String(msg.value)], { timeout: 15_000 }, (err, _out, stderr) => {
-    if (err) streamDeck.logger.warn(`set ${msg.name}: ${(stderr || err.message).split('\n')[0]}`);
+  const name = msg.name;
+  const value = String(msg.value);
+  execFile(CLI, ['set', name, value], { timeout: 15_000 }, (err, _out, stderr) => {
+    if (err) streamDeck.logger.warn(`set ${name}: ${(stderr || err.message).split('\n')[0]}`);
+    else {
+      const show = preview(name, value);
+      if (show) execFile(CLI, ['dance', ...show], { timeout: 15_000 }, () => undefined);
+    }
     reply(err ? (stderr || err.message).split('\n')[0] : undefined);
   });
 });
+
+/**
+ * A short live demo on the deck after a look change in the panel: the chosen dance or idle
+ * animation, or a few seconds of blinking so the crabs are seen wearing the new costume
+ * (only the one crab, for that crab's own costume). Arguments for `agentdeck dance`.
+ */
+function preview(name: string, value: string): string[] | null {
+  const own = /^(?:agents\.)?([a-z][a-z0-9-]{0,23})\.costume$/.exec(name);
+  if (own && own[1] !== 'theme') return ['4', 'idle:blink', own[1]!];
+  switch (name.replace(/^theme\./, '')) {
+    case 'dance':
+    case 'done_dance':
+      return /^[a-z]+$/.test(value) ? ['6', value] : null;
+    case 'idle':
+      // "A bit of everything" shows one of them; "Stay still" has nothing to show.
+      return value === 'none' || !/^[a-z]+$/.test(value) ? null : ['6', `idle:${value === 'shuffle' ? 'wave' : value}`];
+    case 'costume':
+      return ['4', 'idle:blink'];
+    default:
+      return null;
+  }
+}
 
 // Watch the render dir. Writers rename finished files into place, so one event per
 // update; a short debounce folds bursts (a full re-render touches all 15 files).

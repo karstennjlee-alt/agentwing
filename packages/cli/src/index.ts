@@ -10,8 +10,11 @@
 //   agentdeck sync                 bind running agent CLIs to agent keys; re-render on change
 //   agentdeck dance [secs] [agent…] make the mascots dance (they also do when a task finishes)
 //   agentdeck sessions             list the agent CLIs found running (read-only)
-//   agentdeck get [--json]         print the deck-wide settings (terminal, open_in, theme.font …)
-//   agentdeck set <name> <value>   change one of them in deck.yaml (validated) and re-render
+//   agentdeck get [--json] [--slot n] print the deck-wide settings (terminal, open_in, theme.font …)
+//                                  and the terminal apps installed; --slot adds that key's agent
+//   agentdeck get <agent>          print one agent's own settings (costume, color, mascot, label, cwd)
+//   agentdeck set <name> <value>   change one of them in deck.yaml (validated) and re-render;
+//                                  <agent>.<field> changes one agent's own (default: remove costume)
 //   agentdeck status | doctor
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -23,6 +26,9 @@ import {
   setDeckKey,
   setThemeValue,
   DECK_SETTINGS,
+  AGENT_SETTINGS,
+  agentSettings,
+  installedTerminals,
   SettingError,
   deckSettings,
   setDeckSetting,
@@ -220,15 +226,39 @@ function main(argv: string[]): number {
         return 0;
       }
       case 'get': {
-        // agentdeck get [--json] — the deck-wide settings (the Stream Deck settings panel reads --json).
-        const now = deckSettings();
-        if (args[0] === '--json') console.log(JSON.stringify(now));
-        else for (const [name, v] of Object.entries(now)) console.log(`${name}: ${v}`);
+        // agentdeck get [--json] [--slot <n>] — the deck-wide settings plus the terminal apps
+        // installed (the Stream Deck settings panel reads --json; --slot adds the agent on that
+        // key, if it is an agent key). agentdeck get <agent> — one agent's own settings.
+        const json = args.includes('--json');
+        const rest = args.filter((a) => a !== '--json');
+        const deck = loadDeck();
+        if (rest[0] && rest[0] !== '--slot') {
+          const a = agentSettings(rest[0], deck);
+          if (json) console.log(JSON.stringify(a));
+          else for (const [k, v] of Object.entries(a)) if (k !== 'id') console.log(`${a.id}.${k}: ${v ?? `default (same as all: ${deck.theme.costume})`}`);
+          return 0;
+        }
+        const slot = rest[0] === '--slot' ? Number(rest[1]) : NaN;
+        const key = Number.isInteger(slot) ? deck.keys[String(slot)] : undefined;
+        const agent = key?.type === 'agent' && deck.agents[key.agent] ? agentSettings(key.agent, deck) : undefined;
+        const now = deckSettings(deck);
+        const terminals = installedTerminals();
+        if (json) console.log(JSON.stringify({ ...now, terminals, ...(agent ? { agent } : {}) }));
+        else {
+          for (const [name, v] of Object.entries(now)) console.log(`${name}: ${v}`);
+          console.log(`terminals installed: ${terminals.map((t) => `${t.id}${t.version ? ` ${t.version}` : ''}${t.tabs === false ? ' (no tabs before 1.4)' : ''}`).join(', ')}`);
+          if (agent) for (const [k, v] of Object.entries(agent)) if (k !== 'id') console.log(`${agent.id}.${k}: ${v ?? 'default'}`);
+        }
         return 0;
       }
       case 'set': {
-        // agentdeck set <name> <value> — e.g. `set terminal ghostty`, `set costume santa`.
-        if (args.length !== 2) throw new PressError(`usage: agentdeck set <name> <value>\n  names: ${Object.keys(DECK_SETTINGS).join(', ')}`);
+        // agentdeck set <name> <value> — e.g. `set terminal ghostty`, `set costume santa`, or one
+        // agent's own: `set agent5.costume halo` (`default` removes it), agent5.color "#33AAFF",
+        // agent5.mascot crab-alt, agent5.label "API", agent5.cwd ~/code/proj.
+        if (args.length !== 2)
+          throw new PressError(
+            `usage: agentdeck set <name> <value>\n  names: ${Object.keys(DECK_SETTINGS).join(', ')}\n  per agent: <agent>.${AGENT_SETTINGS.join(' | <agent>.')}  (e.g. agent5.costume halo; agent5.costume default removes it)`,
+          );
         const { name, value } = setDeckSetting(args[0]!, args[1]!);
         render();
         console.log(`${name}: ${value}`);

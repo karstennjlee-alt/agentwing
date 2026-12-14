@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { keySchema, parseDeck } from './config';
 import { paths } from './paths';
 import { writeAtomic } from './state';
-import { Document, isMap, isNode, isScalar, parseDocument, type Pair, type YAMLMap } from 'yaml';
+import { Document, isMap, isNode, isScalar, parse, parseDocument, type Pair, type YAMLMap } from 'yaml';
 
 /** `{ type: send, text: /x }` — the deck.yaml house style for one key. */
 export function flowKey(value: object): string {
@@ -109,6 +109,87 @@ export function addAgent(cli = 'claude', file = paths.deck): string {
   parseDeck(next);
   writeAtomic(file, next);
   return id;
+}
+
+/**
+ * Returns the new file text with `agents.<id>.<field>` set to `text` (a YAML scalar as it
+ * should appear, e.g. `halo` or `"#33AAFF"`), or removed when `text` is null. Only the
+ * touched field's bytes change: in a flow map (`{ label: …, cwd: "~" }`) a new field goes
+ * before the closing brace and a removed one takes its comma with it; a block map gets or
+ * loses one line. Falls back to a Document round-trip if the splice doesn't check out.
+ */
+export function setAgentFieldInYaml(source: string, id: string, field: string, text: string | null): string {
+  const doc = parseDocument(source);
+  if (doc.errors.length) throw new YamlEditError(`deck.yaml has YAML errors; fix them first:\n${doc.errors.map((e) => e.message).join('\n')}`);
+  const agent = doc.getIn(['agents', id], true);
+  if (!isMap(agent)) throw new YamlEditError(`deck.yaml has no agent ${id}`);
+  const want = text === null ? undefined : (parseDocument(text).toJSON() as unknown);
+
+  const spliced = spliceAgentField(source, agent, field, text);
+  if (spliced !== null) {
+    const check = parseDocument(spliced);
+    const before = { ...(agent.toJSON() as Record<string, unknown>) };
+    if (text === null) delete before[field];
+    else before[field] = want;
+    const after = check.getIn(['agents', id]);
+    if (!check.errors.length && isMap(after) && isDeepStrictEqual(after.toJSON(), before)) return spliced;
+  }
+  if (text === null) doc.deleteIn(['agents', id, field]);
+  else doc.setIn(['agents', id, field], want);
+  return doc.toString({ lineWidth: 0 });
+}
+
+function spliceAgentField(source: string, agent: YAMLMap, field: string, text: string | null): string | null {
+  const keyOf = (p: Pair): unknown => (isScalar(p.key) ? p.key.value : p.key);
+  const i = agent.items.findIndex((p) => keyOf(p) === field);
+  const pair = agent.items[i];
+  if (text === null && !pair) return source; // nothing to remove
+  if (pair) {
+    const v = pair.value;
+    if (!isNode(v) || !v.range || !isNode(pair.key) || !pair.key.range) return null;
+    if (text !== null) return source.slice(0, v.range[0]) + text + source.slice(v.range[1]);
+    if (agent.flow) {
+      // `, costume: halo` goes (or `costume: halo, ` when it is the first of several).
+      const prev = agent.items[i - 1];
+      if (prev) {
+        const pv = prev.value;
+        if (!isNode(pv) || !pv.range) return null;
+        return source.slice(0, pv.range[1]) + source.slice(v.range[1]);
+      }
+      const next = agent.items[i + 1];
+      if (!next || !isNode(next.key) || !next.key.range) return null;
+      return source.slice(0, pair.key.range[0]) + source.slice(next.key.range[0]);
+    }
+    // Block map: drop the field's line(s).
+    const start = source.lastIndexOf('\n', pair.key.range[0] - 1) + 1;
+    const eol = source.indexOf('\n', v.range[1]);
+    return source.slice(0, start) + (eol === -1 ? '' : source.slice(eol + 1));
+  }
+  // A new field, after the last one.
+  const last = agent.items[agent.items.length - 1];
+  if (!last || !isNode(last.value) || !last.value.range || !isNode(last.key) || !last.key.range) return null;
+  const end = last.value.range[1];
+  if (agent.flow) return `${source.slice(0, end)}, ${field}: ${text}${source.slice(end)}`;
+  const lineStart = source.lastIndexOf('\n', last.key.range[0] - 1) + 1;
+  const indent = source.slice(lineStart, last.key.range[0]);
+  if (!/^ +$/.test(indent)) return null;
+  const eol = source.indexOf('\n', end);
+  if (eol === -1) return `${source}\n${indent}${field}: ${text}\n`;
+  return `${source.slice(0, eol + 1)}${indent}${field}: ${text}\n${source.slice(eol + 1)}`;
+}
+
+/**
+ * Set (or with null, remove) one field of one agent in the user's deck.yaml, comments and
+ * layout kept, validated as a whole before writing. Returns false when nothing changed.
+ */
+export function setAgentField(id: string, field: string, text: string | null, file = paths.deck): boolean {
+  const source = readFileSync(file, 'utf8');
+  const next = setAgentFieldInYaml(source, id, field, text);
+  if (next === source) return false;
+  parseDeck(next); // throws with the problems; nothing written
+  if (isDeepStrictEqual(parse(next), parse(source))) return false;
+  writeAtomic(file, next);
+  return true;
 }
 
 /** Set one `theme:` value in deck.yaml (a line under the block-style theme map), validated. */
