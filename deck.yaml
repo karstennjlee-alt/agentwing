@@ -84,9 +84,9 @@ keys:
   6: { type: preset, preset: approve, label: Approve }
   7: { type: preset, preset: interrupt, label: Stop }
   8: { type: send, text: /compact, label: compact }
-  9: { type: send, text: /model, label: model }
-  # /clear can't be undone: press twice to send it (confirm: true).
-  10: { type: send, text: /clear, confirm: true, label: clear }
+  9: { type: send, text: "!git status", label: git status }
+  # "!…" runs a shell command in that session; plain text asks Claude. Pushing is press-twice (confirm: true).
+  10: { type: send, text: "Commit my changes with a clear message and push them to the current branch.", confirm: true, label: commit + push }
   # Bottom row: apps.
   11: { type: open_app, app: Google Chrome, label: Chrome, url: "https://www.google.com/chrome/" }
   12: { type: open_app, app: Visual Studio Code, label: VS Code }

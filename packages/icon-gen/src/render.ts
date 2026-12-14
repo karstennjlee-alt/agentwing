@@ -354,16 +354,28 @@ const glyphFor = (k: string): string => KEY_GLYPH[k] ?? (/^C-(.)$/.test(k) ? `^$
 function sendKey(deck: DeckConfig, key: Extract<KeyConfig, { type: 'send' }>, armed = false): string {
   const { foreground: fg, muted } = deck.theme;
   if (armed) {
+    const shown = key.text && !key.text.startsWith('/') && key.label ? key.label : (key.text ?? '');
     return `<rect x="4" y="4" width="136" height="136" rx="20" fill="none" stroke="#E5B566" stroke-width="5"/>
-${text(key.text ?? '', 72, 62, Math.min(34, Math.floor(124 / ((key.text ?? '').length * 0.6))), fg, { font: MONO, weight: 'bold' })}
+${text(shown, 72, 62, Math.min(34, Math.floor(124 / (shown.length * 0.6))), fg, { font: MONO, weight: 'bold' })}
 ${text('press again', 72, 104, 20, '#E5B566', { weight: 'bold' })}`;
   }
+  // A shell command (`!git status`) or a prompt for Claude ("commit and push…") shows its
+  // short label in up to two lines, tagged "shell" / "ask claude"; slash commands show as typed.
+  if (key.text && !key.text.startsWith('/') && key.label) {
+    const words = key.label.split(/\s+/);
+    const lines = words.length > 1 && key.label.length > 8 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [key.label];
+    const widest = Math.max(...lines.map((l) => l.length));
+    const size = Math.min(34, Math.floor(130 / (widest * 0.6)));
+    const top = lines.length === 2 ? 62 - size * 0.55 : 70;
+    const body = lines.map((l, i) => text(l, 72, top + i * size * 1.1, size, fg, { font: MONO, weight: 'bold' })).join('');
+    return `${body}${caption(key.text.startsWith('!') ? 'shell' : 'ask claude', muted)}`;
+  }
   const big = key.text ?? key.keys!.map(glyphFor).join(' ');
-  // One size for every command on the deck, set by the longest, so /model and /compact
+  // One size for every slash command on the deck, set by the longest, so /model and /compact
   // match. Menlo is 0.6 em per character: the longest fills ~136 of the 144 units.
   const longest = Math.max(
     big.length,
-    ...Object.values(deck.keys).flatMap((k) => (k.type === 'send' && k.text ? [k.text.length] : [])),
+    ...Object.values(deck.keys).flatMap((k) => (k.type === 'send' && k.text?.startsWith('/') ? [k.text.length] : [])),
   );
   const size = Math.min(50, Math.floor(136 / (longest * 0.6)));
   const sub = key.label && key.text?.replace(/^\//, '') !== key.label ? caption(key.label) : '';
