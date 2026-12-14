@@ -255,8 +255,23 @@ function desktopSession(proc: { pid: number; comm: string; args: string }): Omit
 export const isClaudeExtensionExe = (comm: string): boolean =>
   /\/extensions\/anthropic\.claude-code-[^/]+\/resources\/native-binar(?:y|ies)(?:\/[^/]+)?\/claude$/.test(comm);
 
+/**
+ * The extension's short-lived settings probe has the same binary and arguments as a chat
+ * (its CLAUDE_CODE_CONFIG_PROBE=1 environment isn't visible to ps on macOS) and exits
+ * within a second or two, so an extension process counts as a chat once it is 2 s old.
+ */
+export function isConfigProbe(pid: number): boolean {
+  const r = spawnSync('/bin/ps', ['-o', 'etime=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000 });
+  const t = (r.stdout ?? '').trim(); // [[dd-]hh:]mm:ss
+  const m = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/.exec(t);
+  if (!m) return true; // gone already
+  const secs = ((Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 60 + Number(m[3])) * 60 + Number(m[4]);
+  return secs < 2;
+}
+
 function extensionSession(proc: Proc, table: Map<number, Proc>): Omit<Session, 'cwd'> | null {
   if (!isClaudeExtensionExe(proc.comm) || !proc.args.includes('stream-json')) return null; // not a chat (a one-shot helper)
+  if (isConfigProbe(proc.pid)) return null;
   const host = hostOf(proc.pid, table);
   const id = sessionIdOf(proc.args, proc.pid);
   return { pid: proc.pid, cli: 'claude', tty: '', host: host === 'cursor' ? 'cursor' : 'vscode', ...(id ? { sessionId: id } : {}) };

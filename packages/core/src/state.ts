@@ -27,7 +27,8 @@ export interface Binding {
 
 export interface DeckState {
   active: string | null;
-  agents: Record<string, { state: AgentState; at: string }>;
+  /** `fired`: when the hook that set this state started (ms), to drop hooks that finish late. */
+  agents: Record<string, { state: AgentState; at: string; fired?: number }>;
   /** Agent key → the session it shows. Rebuilt from running processes by sync(). */
   bindings: Record<string, Binding>;
   /** An agent key just launched a session: the next new one binds to it. */
@@ -83,7 +84,8 @@ export function agentState(s: DeckState, id: string): AgentState {
 export function setAgentState(id: string, state: AgentState): boolean {
   return updateState((s) => {
     if (s.agents[id]?.state === state) return;
-    s.agents[id] = { state, at: new Date().toISOString() };
+    // Stamped like a hook that fired now, so a hook that fired earlier can't undo it.
+    s.agents[id] = { state, at: new Date().toISOString(), fired: Date.now() };
     s.active ??= id;
   });
 }

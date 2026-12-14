@@ -254,7 +254,7 @@ function followFront(s: DeckState, tty: string | null = frontTty()): void {
 
 /** "Done" means finished while you weren't looking: once you switch to it, it's idle. */
 export function markSeen(s: DeckState, id: string): void {
-  if (s.agents[id]?.state === 'done') s.agents[id] = { state: 'idle', at: new Date().toISOString() };
+  if (s.agents[id]?.state === 'done') s.agents[id] = { ...s.agents[id], state: 'idle', at: new Date().toISOString() };
 }
 
 /** While a pressed agent key's window comes forward, other windows pass through the front

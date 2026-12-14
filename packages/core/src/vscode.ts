@@ -30,7 +30,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { ROOT } from './paths';
-import { isClaudeExtensionExe, processTable, sessionIdOf, type Session } from './sessions';
+import { isClaudeExtensionExe, isConfigProbe, processTable, sessionIdOf, type Session } from './sessions';
 
 export type Editor = 'vscode' | 'cursor';
 type Table = ReturnType<typeof processTable>;
@@ -90,6 +90,7 @@ export function discoverExtensionSessions(table: Table = processTable()): Extens
   for (const p of table.values()) {
     if ((p.tty !== '??' && p.tty !== '-') || !isClaudeExtensionExe(p.comm)) continue;
     if (!p.args.includes('stream-json')) continue; // not a chat conversation (e.g. a one-shot helper)
+    if (isConfigProbe(p.pid)) continue; // the extension loading its settings, not a chat
     const host = editorOf(p.pid, table) ?? 'vscode';
     const id = sessionIdOf(p.args, p.pid);
     out.push({ pid: p.pid, cli: 'claude', tty: '', host, cwd: null, extHostPid: p.ppid, ...(id ? { sessionId: id } : {}) });

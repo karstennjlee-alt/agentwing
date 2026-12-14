@@ -252,7 +252,8 @@ function main(argv: string[]): number {
         try {
           const payload = JSON.parse(readStdin() || '{}') as HookPayload;
           const event = args[0] ?? payload.hook_event_name ?? '';
-          if (handleHook(loadDeck(), event, payload)) render();
+          // performance.timeOrigin: when this hook process started, before any slow work.
+          if (handleHook(loadDeck(), event, payload, undefined, Math.round(performance.timeOrigin))) render();
         } catch {
           /* ignore */
         }

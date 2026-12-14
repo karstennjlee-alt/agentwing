@@ -4,7 +4,7 @@
 import { loadDeck } from './config';
 import type { DeckConfig } from './config';
 import { agentAncestor } from './sessions';
-import { readState, setAgentState, updateState, type AgentState } from './state';
+import { readState, updateState, type AgentState } from './state';
 import { sync } from './sync';
 import { appendFileSync } from 'node:fs';
 import { paths } from './paths';
@@ -51,7 +51,7 @@ export function hookAgent(deck: DeckConfig, cliPid = agentAncestor()): string | 
 }
 
 /** Returns the agent whose state changed, or null (not shown on the deck / no change). */
-export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = hookAgent(deck)): string | null {
+export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = hookAgent(deck), fired = Date.now()): string | null {
   // One line per hook in events.log: shows when a CLI's events arrive late or not at all.
   try {
     appendFileSync(paths.log, `${new Date().toISOString()} hook ${event} ${agent ?? '-'}\n`);
@@ -67,7 +67,23 @@ export function handleHook(deck: DeckConfig, event: string, payload: HookPayload
     });
   }
   const next = stateForEvent(event, payload, readState().agents[agent]?.state ?? 'offline');
-  if (!next || !setAgentState(agent, next)) return null;
+  if (!next) return null;
+  // Hook processes take up to ~2 s and can finish out of order: a PostToolUse that fired
+  // before Stop but finished after it must not turn "done" back into "working". Order by
+  // when each hook fired, not when it got here.
+  let moved = false;
+  updateState((s) => {
+    const cur = s.agents[agent];
+    if (cur?.fired !== undefined && fired < cur.fired) return;
+    if (cur?.state === next) {
+      cur.fired = fired;
+      return;
+    }
+    s.agents[agent] = { state: next, at: new Date().toISOString(), fired };
+    s.active ??= agent;
+    moved = true;
+  });
+  if (!moved) return null;
   if (next === 'done') dance([agent], DONE_DANCE_MS, doneDance()); // a little celebration when it finishes
   return agent;
 }
