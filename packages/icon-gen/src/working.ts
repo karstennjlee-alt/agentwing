@@ -1,8 +1,8 @@
 // Working animations for the pixel mascots: what a crab does while its session is busy. A
 // session can work for ten minutes or more, so each is a slow, calm loop with nothing that
 // flashes: typing on a laptop, thinking (dots appearing over its head), or reading.
-// Every crab keeps its whole body, the same as its resting pose: only its claws move (round the
-// sides of a laptop it sits behind, or to the sides of a book), redrawn as props.
+// Every crab keeps its whole body, the same as its resting pose: only its claws move (reaching onto
+// the keys of a laptop beside it, or to the sides of a book), redrawn as props.
 // Few distinct frames: the renderer stores frames by content, so a repeated pose costs nothing.
 import { CRAB_PARTS, type Sprite } from './sprites';
 import { blinkAt, type ExtraFrame, eyelids, findEyes, glance, lookUp, type Prop, rest, still } from './idle';
@@ -116,54 +116,51 @@ const side = (name: string, s: Sprite, d: number): Sprite => (name === 'crab-sle
 const shut = (s: Sprite): Sprite => s.map((row) => row.replace(/E/g, 'X'));
 
 // ---------------------------------------------------------------------------------------------
-// The laptop, seen from behind: the crab sits behind it facing us, so we see the back of the
-// open lid (a plain silver shell with a small dot in the middle) hiding its lower body, the
-// hinge along the lid's foot, and a slice of the base below. The screen faces the crab: its
-// light tints the face just over the lid. The claws come round the sides to the keyboard.
+// The laptop, seen from behind at an angle (a three-quarter rear view): it sits on the left of
+// the key, its open lid turned away from us so we see the lid's back, a plain silver slab
+// receding to the right (its near edge tall, its far edge short, a lit edge showing its
+// thickness), and past it, to the right, the keyboard deck in perspective: dark keys on a
+// silver base whose front edge shows its layers. The crab sits on the right facing it, both
+// claws reaching onto the keys.
 
-/** The lid's half-width (the lid is 2·LID_HALF + 1 columns), and the base's, a column wider. */
-const LID_HALF = 5;
-/** The rows the lid's top may sit on: just under the eyes, but never higher than row 4 (the lid
- *  then hides less than half the crab) nor lower than row 5 (it would be too thin to read). */
-const LID_TOP = { min: 4, max: 5 };
-/** The lid's foot (the hinge) is the sprite's floor row or the one under it; the base is under that. */
-const HINGE = 7;
-const LID_PAL = {
-  O: '#767D89', // the shell's rim
-  L: '#A8ECFA', // the rim's top edge, lit by the screen behind it
-  S: '#C4C9D1', // the shell
-  M: '#F7F9FC', // the dot in the middle
-  D: '#4A505A', // the hinge
-  B: '#B3B9C2', // the base
-  b: '#757C87', // the base's ends
+/** The scene is drawn in key cells, where the sprite's own 13×8 box is columns 0–12, rows 0–7
+ *  (the key shows about five more on each side). The laptop's art starts at column -4, row -2:
+ *  the lid on the left, the deck to its right, running on under the crab. */
+const LAPTOP_X = -4, LAPTOP_Y = -2;
+const LAPTOP = [
+  '.....................', // -2
+  'HOOO.................', // -1
+  'HSSSOOL..............', //  0
+  'HSSSSSL..............', //  1
+  '.HSSSSTL.............', //  2
+  '.HSSMSTL.............', //  3
+  '.HSSSSTLBBBBBBBBBBB..', //  4
+  '..HSSSTLKkKkKkKkKkBB.', //  5
+  '..HSSSTLBKkKkKkKkKkB.', //  6
+  '..HHSSTLBBKkKkKkKkKkB', //  7
+  '...HHOOOEEEEEEEEEEEEE', //  8
+  '........FFFFFFFFFFFFF', //  9
+];
+const LAPTOP_PAL = {
+  O: '#7C838F', // the lid's rim
+  S: '#C4C9D1', // the lid's back
+  H: '#E8ECF1', // the lid's near edge, catching the light
+  L: '#DADFE6', // the lid's far edge: its thickness
+  M: '#99A0AB', // the plain mark in the middle of the lid
+  B: '#B3B9C2', // the deck
+  K: '#3B4048', // the keys
+  k: '#5B616B', // the keys, every other one
+  T: '#B2B8C1', // the lid's back, further off
+  E: '#E1E5EA', // the deck's front edge
+  F: '#8A919C', // and its underside
 };
-/** The screen's light on the face: cyan, see-through, so the crab's own colour shows. */
-const GLOW = { G: 'rgba(110, 230, 255, 0.3)' };
-
-/** The lid's back from row `top` to the hinge, centred on column `cx`, and the base under it. */
-function lidBack(cx: number, top: number, hinge: number): Prop[] {
-  const w = 2 * LID_HALF + 1;
-  const h = hinge - top + 1;
-  // A rim all round with rounded top corners (its top edge lit by the screen), the shell plain
-  // inside, the hinge along the foot.
-  const rows = Array.from({ length: h }, (_, j) =>
-    j === 0 ? `.${'L'.repeat(w - 2)}.` : j === h - 1 ? `O${'D'.repeat(w - 2)}O` : `O${'S'.repeat(w - 2)}O`);
-  // The dot, in the middle of the shell.
-  const mj = Math.max(1, Math.floor((h - 1) / 2));
-  rows[mj] = `${rows[mj]!.slice(0, LID_HALF)}M${rows[mj]!.slice(LID_HALF + 1)}`;
-  return [
-    { rows, palette: LID_PAL, x: cx - LID_HALF, y: top },
-    { rows: [`b${'B'.repeat(w)}b`], palette: LID_PAL, x: cx - LID_HALF - 1, y: hinge + 1 },
-  ];
-}
-
-/** The screen's light on the row of the face just over the lid; the eyes stay dark. */
-function glow(body: Sprite, cx: number, top: number): Prop[] {
-  const out: Prop[] = [];
-  for (let x = cx - LID_HALF + 1; x <= cx + LID_HALF - 1; x++)
-    if (body[top - 1]?.[x] === 'X') out.push({ rows: ['G'], palette: GLOW, x, y: top - 1 });
-  return out;
-}
+/** The keys' top row, in key cells (the deck's back edge is the row over it). */
+const KEYS_TOP = 5;
+/** The crab's floor (hidden behind the deck), its head's right edge, and the furthest right
+ *  anything of it may go, in key cells. */
+const CRAB_FLOOR = 5, CRAB_RIGHT = 15, SCENE_RIGHT = 16;
+/** The claws' right edges on the keys, in key cells: the one reaching furthest, the other. */
+const CLAW_X = [6, 10] as const;
 
 // ---------------------------------------------------------------------------------------------
 // The book: open in front of it, over its feet, a claw holding each top corner.
@@ -230,55 +227,76 @@ const dots = (at: [number, number], n: number): Prop[] =>
 // ---------------------------------------------------------------------------------------------
 
 export const WORKING: Record<string, WorkAnim> = {
-  // Typing at a laptop seen from behind: the crab peeks over the lid with the screen's light on
-  // its face, both claws round the sides on the keys, tapping in turn (left, right, both) with
-  // short pauses; now and then a longer one to look up and blink.
+  // Typing at a laptop seen from behind at an angle: the laptop on the left, the crab on the
+  // right behind its keyboard, eyes on the screen, both arms reaching onto the keys and the
+  // claws tapping in turn (left, right, both) with short pauses; now and then a longer one to
+  // look round at us and blink.
   typing: {
     label: 'Typing',
     fps: 4,
     frames(name, costume) {
       const a = anatomy(name);
       if (!a) return null;
-      const body = a.bare;
-      const e = findEyes(body)!;
-      // The lid's top just under the eyes; a crab whose eyes sit low rises to see over it. The
-      // lid comes down to the row under the feet, so the whole scene rises a row to keep the base
-      // clear of the status word; under a hat (which drops the crab a row, and needs the room
-      // above) it stays put and the lid is a row shorter instead, its base as low as the book's.
-      const hat = !!costume && HATS.has(costume);
-      const top = Math.max(LID_TOP.min, Math.min(LID_TOP.max, e.bottom + 1));
-      const dy = Math.min(0, top - (e.bottom + 1)) - (hat ? 0 : 1);
-      const foot = HINGE + (hat ? 0 : 1);
-      // The laptop centred on the body; crab and laptop together centred in the key.
+      // A crab that faces right at rest (the hermit, its shell behind it) turns round to face
+      // the laptop: its body and claws mirrored.
+      const turn = name === 'crab-hermit';
+      const mirror = (cs: Cell[]): Cell[] => cs.map(([x, y]): Cell => [12 - x, y]);
+      const body = turn ? a.bare.map((row) => [...row].reverse().join('')) : a.bare;
+      const [left, right] = turn ? [mirror(a.right), mirror(a.left)] : [a.left, a.right];
       const xs = cellsOf(body).map(([x]) => x);
-      const cx = Math.round((Math.min(...xs) + Math.max(...xs)) / 2);
-      const dx = 6 - cx;
-      // Props move with the sprite: the lid's rows on the crab's own (risen) rows.
-      const lt = top - dy - (hat ? 0 : 1);
-      const hinge = foot - dy - (hat ? 0 : 1);
-      const lid = lidBack(cx, lt, hinge);
-      // Each claw, its own shape from the resting pose, just outside the lid's edge with its foot
-      // on the lid's last row (the keys are behind it); a tap puts it down on the base. A mascot
-      // without claws gets a small round hand.
-      const hand = (cells: Cell[], d: -1 | 1, tap: boolean): Cell[] => {
-        const own: Cell[] = cells.length ? pincer(cells) : [[0, 0], [1, 0], [0, 1], [1, 1]];
-        const cxs = own.map(([x]) => x), cys = own.map(([, y]) => y);
-        const inner = d < 0 ? Math.max(...cxs) : Math.min(...cxs);
-        const ox = cx + d * (LID_HALF + 1) - inner, oy = hinge - 1 + (tap ? 1 : 0) - Math.max(...cys);
-        return own.map(([x, y]): Cell => [x + ox, y + oy]);
+      // The crab on the right, its floor behind the deck: its head's right edge on CRAB_RIGHT
+      // (a wide crab's legs no further than SCENE_RIGHT), its top clear of the title. A hat
+      // drops the crab a row in the renderer, and here another if the hat needs the room; the
+      // laptop stays put (its props' offset takes the drop back).
+      const e = findEyes(body)!;
+      const head = cellsOf(body).filter(([, y]) => y >= e.top && y <= e.bottom).map(([x]) => x);
+      const hat = !!costume && HATS.has(costume);
+      const top = body.findIndex((row) => row.includes('X'));
+      const dx = Math.min(CRAB_RIGHT - Math.max(...head), SCENE_RIGHT - Math.max(...xs));
+      const dy = Math.max(CRAB_FLOOR - floorOf(body), (hat ? -1 : -2) - top);
+      // Key cells to the props' cells (the sprite's): less the crab's offset, and the hat's drop.
+      const ox = dx, oy = dy + (hat ? 1 : 0);
+      const laptop: Prop = { rows: LAPTOP, palette: LAPTOP_PAL, x: LAPTOP_X - ox, y: LAPTOP_Y - oy };
+      // A claw on the keys: the tips of its own claw from the resting pose (the top two rows,
+      // turned down onto the keys; the right claw turned to point left too), or a small round
+      // hand for a mascot without claws; its right edge on column `x`, its foot on row `foot`.
+      const claw = (from: Cell[], flip: boolean, x: number, foot: number): Cell[] => {
+        const own: Cell[] = from.length ? pincer(from) : [[0, 0], [1, 0], [0, 1], [1, 1]];
+        const up = Math.min(...own.map(([, cy]) => cy));
+        const tips = own.filter(([, cy]) => cy <= up + 1).map(([cx, cy]): Cell => [flip ? -cx : cx, 2 * up + 1 - cy]);
+        const hi = Math.max(...tips.map(([cx]) => cx));
+        return tips.map(([cx, cy]): Cell => [x - (hi - cx), foot - (up + 1 - cy)]);
       };
-      const glowing = glow(body, cx, lt);
-      const pose = (sprite: Sprite, l: boolean, r: boolean): ExtraFrame => ({
-        sprite, dx, dy, dress: body, props: [...glowing, ...lid, ...limb([...hand(a.left, -1, l), ...hand(a.right, 1, r)])],
-      });
+      // Its arm: from the body's side along the deck's back edge to the claw's top corner.
+      const reach = KEYS_TOP - 1;
+      const side0 = body[reach - oy]?.indexOf('X') ?? -1;
+      const shoulder: Cell = [side0 < 0 ? CLAW_X[1] + 1 : side0 + ox - 1, reach];
+      const arm = (from: Cell, c: Cell[]): Cell[] => {
+        const t = Math.min(...c.map(([, cy]) => cy));
+        return line(from, [Math.max(...c.filter(([, cy]) => cy === t).map(([cx]) => cx)) + 1, t]);
+      };
+      // Key cells → props, in the agent's colour; an arm crossing the body over the deck is
+      // just the body there.
+      const paint = (cs: Cell[]): Prop[] => cs.flatMap(([kx, ky]): Prop[] =>
+        ky < reach && solid(body, kx - ox, ky - oy) ? [] : [{ rows: ['C'], palette: { C: 'body' }, x: kx - ox, y: ky - oy }]);
+      // Eyes on the screen: glancing left, unless that would put an eye on the body's edge.
+      const g = side(name, body, -1);
+      const look = g.every((r, y) => [...r].every((c, x) => c !== 'E' || solid(g, x - 1, y))) ? g : body;
+      // The left claw reaches furthest, along the deck's back edge; the right one is a row
+      // nearer us. A tap puts a claw down a row.
+      const pose = (sprite: Sprite, l: boolean, r: boolean): ExtraFrame => {
+        const lc = claw(left, false, CLAW_X[0], KEYS_TOP + (l ? 1 : 0));
+        const rc = claw(right, !turn, CLAW_X[1], KEYS_TOP + 1 + (r ? 1 : 0));
+        const arms = [...arm(shoulder, lc), ...arm([Math.max(shoulder[0] + 2, CLAW_X[1] + 1), reach], rc)];
+        return { sprite, dx, dy, dress: body, props: [laptop, ...paint([...arms, ...lc, ...rc])] };
+      };
       // A beat: L left, R right, B both, . neither (claws resting on the keys).
-      const beats = (s: string, sprite = body): ExtraFrame[] =>
+      const beats = (s: string, sprite = look): ExtraFrame[] =>
         [...s].map((c) => pose(sprite, c === 'L' || c === 'B', c === 'R' || c === 'B'));
-      const up = lookUp(body);
       return [
         ...beats('LRLRB.LRLRLB..'), ...beats('RLRLB.LRRLB...'),
-        // A look up from the keys, a blink, back to it.
-        ...beats('....', up), ...beats('.', shut(body)), ...beats('..'),
+        // A look round at us, a blink, back to it.
+        ...beats('...', body), ...beats('.', shut(body)), ...beats('.', body), ...beats('..'),
         ...beats('LRLRB.RLRLLRB..'), ...beats('LRB.LRLRB....'),
       ];
     },
