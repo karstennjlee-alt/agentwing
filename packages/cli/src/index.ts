@@ -37,6 +37,7 @@ import {
   follow,
   writeAtomic,
   hold,
+  keyAt,
   updateState,
   FONTS,
   addAgent,
@@ -52,7 +53,7 @@ import {
   type AgentState,
   type HookPayload,
 } from '@agentdeck/core';
-import { renderAll } from '@agentdeck/icon-gen';
+import { reactStarted, renderAll } from '@agentdeck/icon-gen';
 import { doctor, stableNode } from './doctor';
 
 const self = realpathSync(fileURLToPath(import.meta.url));
@@ -68,6 +69,9 @@ function render(): number {
   if (!existsSync(file) || readFileSync(file, 'utf8') !== holdable) writeAtomic(file, holdable);
   return renderAll(deck, readState());
 }
+
+/** How long a press's render may take and still start the mascot's reaction. */
+const REACT_WINDOW_MS = 4000;
 
 function readStdin(): string {
   try {
@@ -119,7 +123,14 @@ function main(argv: string[]): number {
         const deck = loadDeck();
         // (The Stream Deck plugin squishes the key itself on key-down, so nothing is drawn first.)
         const result = (cmd === 'hold' ? hold : press)(deck, slot);
+        // A pressed agent key's mascot reacts (react.ts). Its end is only known once the
+        // frames are drawn, so the render starts it and the end is pinned in state after.
+        const key = cmd === 'press' ? keyAt(deck, slot) : null;
+        const agent = key?.type === 'agent' ? key.agent : null;
+        if (agent) updateState((st) => void (st.react = { agent, until: Date.now() + REACT_WINDOW_MS }));
         render();
+        const started = reactStarted;
+        if (agent) updateState((st) => void (st.react?.agent === agent && (st.react = started?.agent === agent ? started : null)));
         console.log(result);
         return 0;
       }

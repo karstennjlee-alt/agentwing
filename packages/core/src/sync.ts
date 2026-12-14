@@ -83,6 +83,7 @@ export function applySessions(deck: DeckConfig, s: DeckState, sessions: Session[
   if (s.pending && now - s.pending.at > PENDING_MS) s.pending = null;
   if (s.armed && now >= s.armed.until) s.armed = null; // a confirm key goes back to normal
   if (s.dancing && now >= s.dancing.until) s.dancing = null;
+  if (s.react && now >= s.react.until) s.react = null; // the click reaction is over
   for (const x of ranked) {
     if (bound.has(x.pid) || !shown.has(x.pid)) continue;
     // Only onto a key for that CLI (a Claude-only deck never shows a Codex session).

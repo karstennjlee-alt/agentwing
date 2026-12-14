@@ -45,6 +45,8 @@ export interface DeckState {
   flash?: { slot: number; until: number } | null;
   /** Apps from open_app keys that are running (green dot). */
   running?: string[];
+  /** An agent key just pressed: its mascot reacts (startled, a "!") until `until` (ms). */
+  react?: { agent: string; until: number } | null;
   /** The agent key last pressed, and when: front-window following leaves it be briefly. */
   picked?: { agent: string; at: number } | null;
 }
@@ -54,7 +56,7 @@ const EMPTY: DeckState = { active: null, agents: {}, bindings: {} };
 export function readState(file = paths.state): DeckState {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<DeckState>;
-    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null, dancing: raw.dancing ?? null, fontTest: raw.fontTest ?? false, appTest: raw.appTest ?? false, running: raw.running ?? [], flash: raw.flash ?? null, picked: raw.picked ?? null };
+    return { active: raw.active ?? null, agents: raw.agents ?? {}, bindings: raw.bindings ?? {}, pending: raw.pending ?? null, armed: raw.armed ?? null, dancing: raw.dancing ?? null, fontTest: raw.fontTest ?? false, appTest: raw.appTest ?? false, running: raw.running ?? [], flash: raw.flash ?? null, picked: raw.picked ?? null, react: raw.react ?? null };
   } catch {
     return structuredClone(EMPTY);
   }

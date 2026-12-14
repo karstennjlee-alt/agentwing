@@ -24,6 +24,7 @@ import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type 
 import { DANCES as EXTRA_DANCES, type ExtraFrame, type Prop } from './dances';
 import { IDLE } from './idle';
 import { WORKING } from './working';
+import { REACT_FPS, REACT_MS, reactFrames } from './react';
 import { COSTUMES, HATS } from './costumes';
 
 /** Press feedback: key scale per frame at PRESS_FPS (shrink, then pop back and hold). */
@@ -213,6 +214,7 @@ export function danceMotion(deck: DeckConfig, mascotName: string, style: string,
 export function motionOf(deck: DeckConfig, state: DeckState, id: string, now = Date.now()): Motion | null {
   const agent = shownAgent(deck, state, id);
   const costume = deck.agents[id]!.costume ?? deck.theme.costume;
+  if (isReacting(state, id, now)) return { frames: reactFrames(agent.mascot), fps: REACT_FPS, fx: 'none' };
   if (isDancing(state, id, now)) return danceMotion(deck, agent.mascot, state.dancing!.style ?? deck.theme.dance, `${id}${state.dancing!.until}`, costume);
   if (!state.bindings[id]) return null;
   const st = agentState(state, id);
@@ -466,6 +468,12 @@ let playing = false;
 
 export const isDancing = (state: DeckState, id: string, now = Date.now()): boolean =>
   !!state.dancing && now < state.dancing.until && state.dancing.agents.includes(id);
+
+/** An agent key just pressed: its mascot does the click reaction (see react.ts). */
+export const isReacting = (state: DeckState, id: string, now = Date.now()): boolean => !!state.react && now < state.react.until && state.react.agent === id;
+
+/** The reaction renderAll last started: the CLI pins its end in state (see `press`). */
+export let reactStarted: { agent: string; until: number } | null = null;
 
 export function keySvg(deck: DeckConfig, state: DeckState, slot: number, size = KEY_SIZE, frame: number | null = null, title: 'static' | 'none' = 'static'): string {
   useFonts(deck, state, slot);
@@ -738,6 +746,8 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
   };
   const frameFile = (slot: number, f: number): string => join(paths.native, 'anim', `key-${pad2(slot)}-${f}.bmp`);
   const live = new Set<string>();
+  let react: { nn: string; agent: string; frames: string[] } | null = null;
+  reactStarted = null;
   for (let slot = 1; slot <= 15; slot++) {
     // 144 px PNG for the Elgato app (fallback, and what the app's own UI shows) …
     if (writeIfChanged(join(paths.render, `key-${pad2(slot)}.png`), rasterize(keySvg(deck, state, slot)).png)) changed++;
@@ -772,9 +782,15 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
     if (key.type !== 'agent') continue;
     const motion = motionOf(deck, state, key.agent);
     const dancing = isDancing(state, key.agent);
+    const reacting = isReacting(state, key.agent);
     let px: Uint8Array[] | null = null;
     let fps = MARQUEE_FPS;
-    if (motion && dancing) {
+    if (motion && reacting) {
+      // The click reaction plays once: timed after the frames are drawn (below).
+      const frames = motion.frames.map((_, f) => animFrame(nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f)), live));
+      react = { nn: pad2(slot), agent: key.agent, frames };
+      continue;
+    } else if (motion && dancing) {
       // Dancing: the title stays still (cut with …) while the mascot moves.
       px = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f)));
       fps = motion.fps;
@@ -795,6 +811,16 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
       const frames = px.map((p) => animFrame(p, live));
       anim[pad2(slot)] = { frames, fps, until: dancing ? state.dancing!.until : null, sig: createHash('sha1').update(frames.join()).digest('hex').slice(0, 16) };
     }
+  }
+  if (react && state.react) {
+    // The plugin shows frame ⌊t·fps⌋ mod n: turn the list so the reaction starts now (or when
+    // an earlier render started it), and ends when the list has gone round once.
+    const until = Math.min(Date.now() + REACT_MS, state.react.until);
+    const n = react.frames.length;
+    const at = Math.floor(((until - REACT_MS) * REACT_FPS) / 1000) % n;
+    const frames = react.frames.map((_, i) => react!.frames[(i - at + n) % n]!);
+    anim[react.nn] = { frames, fps: REACT_FPS, until, sig: createHash('sha1').update(frames.join()).digest('hex').slice(0, 16) };
+    reactStarted = { agent: react.agent, until };
   }
   pruneAnim(live);
   writeIfChanged(join(paths.native, 'anim.json'), Buffer.from(JSON.stringify({ v: 2, slots: anim })));
