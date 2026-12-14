@@ -18,11 +18,13 @@
 //   agentdeck status | doctor
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   AGENT_STATES,
   PressError,
   dance,
+  followUp,
   setDeckKey,
   setThemeValue,
   DECK_SETTINGS,
@@ -333,6 +335,7 @@ function main(argv: string[]): number {
  */
 function serve(): void {
   const built = statSync(self).mtimeMs;
+  followUp.sync = () => spawn(process.execPath, [self, 'sync'], { detached: true, stdio: 'ignore' }).unref();
   let buf = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk: string) => {

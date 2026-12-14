@@ -44,6 +44,13 @@ const alive = (pid: number): boolean => {
   }
 };
 
+/**
+ * The rediscovery after a fast focus (ps, lsof, the tab in front: ~1 s on a busy Mac). Run
+ * inline by default; `agentdeck serve` runs it in a separate process instead, so the next
+ * key press never waits behind it.
+ */
+export const followUp = { sync: (deck: DeckConfig): void => void sync(deck) };
+
 export function selectAgent(deck: DeckConfig, id: string): string {
   const agent = deck.agents[id];
   if (!agent) throw new PressError(`unknown agent ${id}`);
@@ -57,7 +64,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
       markSeen(s, id);
     });
     const shown = focus(bindingToSession(known));
-    sync(deck);
+    followUp.sync(deck);
     if (shown || !known.tmuxSession) return `${id}: focused ${known.cli} (pid ${known.pid})`;
   } else sync(deck);
   const bound = readState().bindings[id];
