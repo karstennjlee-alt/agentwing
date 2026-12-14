@@ -135,6 +135,30 @@ export const SPRITES: Record<string, { rest: Sprite; alert: Sprite }> = {
       'XXXXXXXXXXXXX',
     ],
   },
+  // The gemini mascot: a little octopus (a crab's neighbour), not any company's mark.
+  gemini: {
+    rest: [
+      '....XXXXX....',
+      '..XXXXXXXXX..',
+      '.XXXEXXXEXXX.',
+      '.XXXEXXXEXXX.',
+      '.XXXXXXXXXXX.',
+      '..X.X.X.X.X..',
+      '.X..X.X.X..X.',
+      '.XX.X...X.XX.',
+    ],
+    // Startled: the skirt flares and the tentacles splay out.
+    alert: [
+      '....XXXXX....',
+      '..XXXXXXXXX..',
+      '.XXXEXXXEXXX.',
+      '.XXXEXXXEXXX.',
+      'XXXXXXXXXXXXX',
+      'X.X.X.X.X.X.X',
+      'X..X..X..X..X',
+      '.X..X...X..X.',
+    ],
+  },
   robot: {
     rest: [
       '......X......',

@@ -14,7 +14,8 @@ const grid = (c) => `<g ${line(c)}><rect x="4" y="4" width="7" height="7" rx="1.
 <rect x="13" y="13" width="7" height="7" rx="1.5" fill="#D97757"/>`;
 // A pixel crab (the AgentDeck mascot), 13×8 cells scaled into the box.
 const CRAB = ['...XXXXXXX...', '..XXXXXXXXX..', '..XX.XXX.XX..', 'XXXX.XXX.XXXX', 'XXXXXXXXXXXXX', '..XXXXXXXXX..', '..XXXXXXXXX..', '..X.X...X.X..'];
-const crab = (c) => CRAB.flatMap((row, y) => [...row].map((ch, x) => (ch === 'X' ? `<rect x="${2.25 + x * 1.5}" y="${6 + y * 1.5}" width="1.5" height="1.5" fill="${c}"/>` : ''))).join('');
+// One path, not a rect per cell: separate rects leave hairline seams when anti-aliased.
+const crab = (c) => `<path fill="${c}" d="${CRAB.flatMap((row, y) => [...row].map((ch, x) => (ch === 'X' ? `M${2.25 + x * 1.5} ${6 + y * 1.5}h1.5v1.5h-1.5z` : ''))).join('')}"/>`;
 
 const GLYPHS = {
   session: crab,

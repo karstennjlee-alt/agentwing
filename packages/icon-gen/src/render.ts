@@ -19,7 +19,7 @@ import {
   type KeyConfig,
 } from '@agentdeck/core';
 import { rgbaToBmp } from './bmp';
-import { appIcon, override, resolveIcon, simpleIcon } from './assets';
+import { appIcon, override, resolveIcon } from './assets';
 import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
 import { DANCES as EXTRA_DANCES, type ExtraFrame, type Prop } from './dances';
 import { IDLE } from './idle';
@@ -106,16 +106,14 @@ function rasterize(svg: string): { png: Buffer; pixels: Uint8Array; width: numbe
 const text = (s: string, x: number, y: number, size: number, fill: string, opts: { font?: string; weight?: string } = {}): string =>
   `<text x="${x}" y="${y}" font-family="${opts.font ?? SANS}" font-weight="${opts.weight ?? 'normal'}" font-size="${size}" fill="${fill}" text-anchor="middle">${esc(s)}</text>`;
 
-/** The agent's mascot inside a w×h box at (x, y): local art, a brand mark, or a pixel sprite. */
+/**
+ * The agent's mascot inside a w×h box at (x, y): the user's own art from ~/.agentdeck
+ * (brands/<mascot> or custom-icons/<mascot>) if present, else the original pixel sprite.
+ * No company's mark is ever drawn here by default.
+ */
 function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: number, h: number, play: Play | null = null): string {
   const local = override(agent.mascot);
   if (local) return `<image href="${local}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
-  const brand = ({ gemini: 'googlegemini' } as Record<string, string>)[agent.mascot];
-  const icon = brand ? simpleIcon(brand) : null;
-  if (icon) {
-    const s = Math.min(w, h) * 0.8;
-    return `<g transform="translate(${x + (w - s) / 2},${y + (h - s) / 2}) scale(${s / 24})"><path d="${icon.path}" fill="${agent.color}"/></g>`;
-  }
   const set = SPRITES[agent.mascot] ?? SPRITES.robot!;
   const step = play ? play.motion.frames[play.frame % play.motion.frames.length]! : null;
   const sprite = step ? step.sprite : state === 'needs_approval' ? set.alert : set.rest;
