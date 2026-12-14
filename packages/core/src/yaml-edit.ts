@@ -3,7 +3,7 @@
 // other byte of the file (comments, spacing, quoting, long lines) stays as it was.
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { keySchema, parseDeck } from './config';
+import { CRAB_MASCOTS, keySchema, parseDeck } from './config';
 import { paths } from './paths';
 import { writeAtomic } from './state';
 import { Document, isMap, isNode, isScalar, parse, parseDocument, type Pair, type YAMLMap } from 'yaml';
@@ -83,7 +83,7 @@ export function setDeckKey(slot: number, value: object, file = paths.deck): bool
   return true;
 }
 
-const MASCOTS = ['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round'] as const;
+const MASCOTS = CRAB_MASCOTS;
 const MORE_COLORS = ['#5EA8F2', '#F2C14E', '#2DD4BF', '#FB923C', '#E879F9', '#94A3B8'];
 
 /** Add one more Claude agent to deck.yaml (next free id, a mascot and colour); returns its id. */
