@@ -7,7 +7,7 @@
 //   ghostty   1.4+: AppleScript finds the terminal whose `tty` is the session's, then
 //             `input text` / `send key` to that terminal object — no focus change. 1.3 has
 //             AppleScript but no `tty`: focus by working directory, never keys.
-//             (UNTESTED against a live Ghostty: written from Ghostty.sdef and its sources.)
+//             (Tested live against Ghostty 1.4.0.)
 //   wezterm   `wezterm cli list` maps the tty to a pane id; `send-text --pane-id` to it.
 //             (UNTESTED against a live WezTerm: written from its docs and sources.)
 //   vscode / cursor
@@ -181,8 +181,8 @@ export function keyBytes(k: string): string {
 }
 
 // ── Ghostty ────────────────────────────────────────────────────────────────────
-// UNTESTED against a live Ghostty: written from macos/Ghostty.sdef and
-// macos/Sources/Features/AppleScript/*.swift in ghostty-org/ghostty (tags v1.3.0, v1.4.0).
+// Written from macos/Ghostty.sdef and macos/Sources/Features/AppleScript/*.swift in
+// ghostty-org/ghostty (tags v1.3.0, v1.4.0); tested live against Ghostty 1.4.0.
 //   1.3.0  AppleScript: application → windows → tabs → terminals; terminal has `id`, `name`,
 //          `working directory`; commands `focus`, `input text … to`, `send key … to`.
 //   1.4.0  terminal gains `tty` ("/dev/ttys016") and `pid` (the foreground process), PR #11922.
