@@ -20,6 +20,8 @@ export interface ExtraFrame {
   dy: number;
   beat?: 'pop' | 'down' | 'up';
   props?: Prop[];
+  /** The pose a costume is fitted to, when not the sprite (eyes glancing shouldn't slide a hat). */
+  dress?: Sprite;
 }
 export interface Dance {
   label: string;

@@ -3,7 +3,7 @@
 // through the comment-preserving editors in yaml-edit and is validated before it lands.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { APP_STYLES, COSTUME_NAMES, DANCES, FONTS, IDLES, MASCOT_NAMES, OPEN_IN, TERMINALS, loadDeck, parseDeck, type DeckConfig } from './config';
+import { APP_STYLES, COSTUME_NAMES, DANCES, FONTS, IDLES, MASCOT_NAMES, OPEN_IN, TERMINALS, WORKINGS, loadDeck, parseDeck, type DeckConfig } from './config';
 import { expandHome, paths } from './paths';
 import { ghosttyVersion } from './route';
 import { setAgentField, setThemeValue, setTopValue } from './yaml-edit';
@@ -24,6 +24,7 @@ export const DECK_SETTINGS: Record<string, Setting> = {
   'theme.app_style': { where: 'theme', kind: 'enum', values: APP_STYLES },
   'theme.costume': { where: 'theme', kind: 'enum', values: COSTUME_NAMES },
   'theme.idle': { where: 'theme', kind: 'enum', values: IDLES },
+  'theme.working': { where: 'theme', kind: 'enum', values: WORKINGS },
   'theme.dance': { where: 'theme', kind: 'enum', values: DANCES },
   'theme.done_dance': { where: 'theme', kind: 'enum', values: DANCES },
   'theme.dance_bpm': { where: 'theme', kind: 'number', min: 60, max: 200 },

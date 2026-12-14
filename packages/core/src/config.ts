@@ -25,9 +25,10 @@ const httpUrl = z.string().url().regex(/^https?:\/\//, 'http(s) only');
 /** Fonts the key renderer can use (all ship with macOS). */
 export const FONTS = ['helvetica', 'avenir', 'avenir-condensed', 'sf-compact', 'menlo', 'georgia', 'charter', 'rockwell', 'clarendon', 'typewriter'] as const;
 
-/** Dances (the haidilao/classic built-ins plus the extra dances), idle animations, costumes. */
+/** Dances (the haidilao/classic built-ins plus the extra dances), idle and working animations, costumes. */
 export const DANCES = ['haidilao', 'classic', 'moonwalk', 'robot', 'disco', 'sprinkler', 'victory', 'random'] as const;
 export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze', 'wave', 'coffee', 'boba'] as const;
+export const WORKINGS = ['shuffle', 'none', 'typing', 'thinking', 'reading'] as const;
 export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'halo', 'crown'] as const;
 export const APP_STYLES = ['classic', 'big', 'icon', 'logo'] as const;
 export const TERMINALS = ['terminal', 'iterm', 'ghostty'] as const;
@@ -136,6 +137,8 @@ export const deckSchema = z
       done_dance: z.enum(DANCES).default('victory'),
       /** What idle mascots do now and then (shuffle: a different one per agent and hour). */
       idle: z.enum(IDLES).default('shuffle'),
+      /** What mascots do while their session works (shuffle: one per agent and hour). */
+      working: z.enum(WORKINGS).default('shuffle'),
       /** What every mascot wears (an agent's own costume wins). */
       costume: z.enum(COSTUME_NAMES).default('none'),
       /** Tempo of the Haidilao dance in beats per minute: every step lands on a beat. */

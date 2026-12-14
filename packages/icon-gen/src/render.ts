@@ -23,6 +23,7 @@ import { appIcon, override, resolveIcon } from './assets';
 import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
 import { DANCES as EXTRA_DANCES, type ExtraFrame, type Prop } from './dances';
 import { IDLE } from './idle';
+import { WORKING } from './working';
 import { COSTUMES, HATS } from './costumes';
 
 export const KEY_SIZE = 144;
@@ -134,18 +135,28 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
     if (play!.motion.fx === 'shadow') fx.over = '';
   }
   const props = (step?.props ?? []).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('');
-  const worn = costume ? COSTUMES[costume]!.props(agent.mascot, sprite).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('') : '';
+  const worn = costume ? COSTUMES[costume]!.props(agent.mascot, step?.dress ?? sprite).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('') : '';
   return `<g transform="scale(${1 / scale})" shape-rendering="crispEdges">${fx.under}${art}${props}${worn}${fx.over}</g>`;
 }
 
-/** A prop (hat, confetti, coffee…) in sprite pixels from the sprite's top-left. */
+/** The agent's colour darkened, for a claw held in front of its body ('dark' in a prop). */
+function shade(hex: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  const d = (v: number): string => Math.round(v * 0.68).toString(16).padStart(2, '0');
+  return `#${d((n >> 16) & 255)}${d((n >> 8) & 255)}${d(n & 255)}`;
+}
+
+/** A prop (hat, confetti, coffee…) in sprite pixels from the sprite's top-left; the colour
+ *  'body' is the agent's colour, 'dark' a shade of it. */
 function propSvg(p: Prop, ox: number, oy: number, cell: number, body: string): string {
   let out = '';
   p.rows.forEach((row, j) => {
     [...row].forEach((ch, i) => {
       const c = p.palette[ch];
       if (ch === '.' || !c) return;
-      out += `<rect x="${ox + Math.round(p.x * cell) + i * cell}" y="${oy + Math.round(p.y * cell) + j * cell}" width="${cell}" height="${cell}" fill="${c === 'body' ? body : c}"/>`;
+      out += `<rect x="${ox + Math.round(p.x * cell) + i * cell}" y="${oy + Math.round(p.y * cell) + j * cell}" width="${cell}" height="${cell}" fill="${c === 'body' ? body : c === 'dark' ? shade(body) : c}"/>`;
     });
   });
   return out;
@@ -167,12 +178,19 @@ interface Play {
 const pick = (seed: string, n: number): number => [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % n;
 
 /** The dance an agent does: the one asked for, else the theme's; "random" picks one per dance. */
-export function danceMotion(deck: DeckConfig, mascotName: string, style: string, seed = ''): Motion {
+export function danceMotion(deck: DeckConfig, mascotName: string, style: string, seed = '', costume: string | null = null): Motion {
   let name = style;
   if (name.startsWith('idle:')) {
     // A showcase of an idle animation on demand (agentdeck dance <secs> idle:<name>).
     const anim = IDLE[name.slice(5)];
     const frames = anim?.frames(mascotName);
+    if (anim && frames) return { frames, fps: anim.fps, fx: 'none' };
+    name = 'haidilao';
+  }
+  if (name.startsWith('work:')) {
+    // … or a working one (agentdeck dance <secs> work:<name>).
+    const anim = WORKING[name.slice(5)];
+    const frames = anim?.frames(mascotName, costume);
     if (anim && frames) return { frames, fps: anim.fps, fx: 'none' };
     name = 'haidilao';
   }
@@ -187,18 +205,23 @@ export function danceMotion(deck: DeckConfig, mascotName: string, style: string,
   return { frames: danceFrames(mascotName, builtin), fps: danceFps(builtin, deck.theme.dance_bpm), fx: builtin === 'haidilao' ? 'all' : 'shadow' };
 }
 
-/** What an agent's mascot is doing right now: dancing, an idle animation, or nothing. */
+/** What an agent's mascot is doing right now: dancing, an idle or working animation, or nothing. */
 export function motionOf(deck: DeckConfig, state: DeckState, id: string, now = Date.now()): Motion | null {
   const agent = shownAgent(deck, state, id);
-  if (isDancing(state, id, now)) return danceMotion(deck, agent.mascot, state.dancing!.style ?? deck.theme.dance, `${id}${state.dancing!.until}`);
-  if (!state.bindings[id] || agentState(state, id) !== 'idle') return null;
-  let name: string = deck.theme.idle;
-  if (name === 'none') return null;
-  if (name === 'shuffle') {
-    const all = Object.keys(IDLE);
-    name = all[pick(`${id}${Math.floor(now / 3_600_000)}`, all.length)]!;
+  const costume = deck.agents[id]!.costume ?? deck.theme.costume;
+  if (isDancing(state, id, now)) return danceMotion(deck, agent.mascot, state.dancing!.style ?? deck.theme.dance, `${id}${state.dancing!.until}`, costume);
+  if (!state.bindings[id]) return null;
+  const st = agentState(state, id);
+  // Shuffle: a different one per agent and hour.
+  const shuffled = <T>(set: Record<string, T>, name: string): T | undefined =>
+    set[name === 'shuffle' ? Object.keys(set)[pick(`${id}${Math.floor(now / 3_600_000)}`, Object.keys(set).length)]! : name];
+  if (st === 'thinking') {
+    const anim = shuffled(WORKING, deck.theme.working);
+    const frames = anim?.frames(agent.mascot, costume);
+    return anim && frames ? { frames, fps: anim.fps, fx: 'none' } : null;
   }
-  const anim = IDLE[name];
+  if (st !== 'idle') return null;
+  const anim = shuffled(IDLE, deck.theme.idle);
   const frames = anim?.frames(agent.mascot);
   return anim && frames ? { frames, fps: anim.fps, fx: 'none' } : null;
 }
@@ -610,7 +633,7 @@ function titleFits(deck: DeckConfig, title: string): boolean {
   return titleStrip(title, deck.theme.foreground, deck.theme.background).ink <= band;
 }
 
-function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string, baseAt?: (i: number) => Uint8Array): Uint8Array[] | null {
+function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string, baseAt?: (i: number) => Uint8Array, span = 0): Uint8Array[] | null {
   useFonts(deck, state, slot);
   const title = agentTitle(deck, state, id);
   if (titleFits(deck, title)) return null;
@@ -623,8 +646,11 @@ function marquee(deck: DeckConfig, state: DeckState, slot: number, id: string, b
   const x1 = Math.round(TITLE.x1 * s);
   const y0 = Math.round(TITLE.top * s);
   const rows = Math.min(strip.height, NATIVE_SIZE - y0);
+  // Scroll the title round as often as it takes to play the mascot's whole loop (`span`
+  // frames of the title's clock); frames where the mascot rests repeat, and are stored once.
+  const turns = Math.min(4, Math.max(1, Math.ceil(span / Math.ceil(loop / MARQUEE_STEP))));
   const frames: Uint8Array[] = [];
-  for (let off = 0, i = 0; off < loop; off += MARQUEE_STEP, i++) {
+  for (let n = 0, i = 0; n < turns; n++) for (let off = 0; off < loop; off += MARQUEE_STEP, i++) {
     const px = Uint8Array.from(still ?? baseAt!(i));
     for (let y = 0; y < rows; y++) {
       for (let x = x0; x < x1; x++) {
@@ -739,10 +765,11 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
       px = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f)));
       fps = motion.fps;
     } else if (motion) {
-      // Idle animation: under a scrolling title the mascot keeps its own pace on the
-      // title's frame clock; otherwise it plays at its own rate.
+      // Idle or working animation: under a scrolling title the mascot keeps its own pace on
+      // the title's frame clock; otherwise it plays at its own rate.
       const bases = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f, 'none')));
-      px = marquee(deck, state, slot, key.agent, (i) => bases[Math.floor((i * motion.fps) / MARQUEE_FPS) % bases.length]!);
+      const span = Math.ceil((bases.length * MARQUEE_FPS) / motion.fps);
+      px = marquee(deck, state, slot, key.agent, (i) => bases[Math.floor((i * motion.fps) / MARQUEE_FPS) % bases.length]!, span);
       if (!px) {
         px = motion.frames.map((_, f) => nativePixels(keySvg(deck, state, slot, NATIVE_SIZE, f)));
         fps = motion.fps;

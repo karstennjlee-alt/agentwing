@@ -7,7 +7,7 @@
                           + Deck settings: New sessions, Sessions shown, Look
        app keys           the key's fields + the style of all app keys
        every other key    a collapsed Deck settings: New sessions, Sessions shown, Look
-     Changing a dance, idle animation or costume plays a short preview on the deck.
+     Changing a dance, idle or working animation or costume plays a short preview on the deck.
      No external scripts. -->
 <html>
 <head>
@@ -82,6 +82,7 @@
     <h4>Look</h4>
     <label class="row" data-mode="other"><span>Costume</span><select data-deck="theme.costume" disabled></select></label>
     <label class="row"><span>When idle</span><select data-deck="theme.idle" disabled></select></label>
+    <label class="row"><span>When working</span><select data-deck="theme.working" disabled></select></label>
     <label class="row"><span>Dance</span><select data-deck="theme.dance" disabled></select></label>
     <label class="row"><span>When done</span><select data-deck="theme.done_dance" disabled></select></label>
     <label class="row"><span>Font</span><select data-deck="theme.font" disabled></select></label>
@@ -108,6 +109,7 @@
     open_in: { window: 'A new window', tab: 'A tab in the front window' },
     'theme.costume': COSTUMES,
     'theme.idle': { shuffle: 'A bit of everything', none: 'Stay still', blink: 'Blink', look: 'Look around', yawn: 'Yawn', tap: 'Tap a foot', doze: 'Doze off', wave: 'Wave', coffee: 'Coffee break', boba: 'Boba break' },
+    'theme.working': { shuffle: 'A bit of everything', none: 'Stay still', typing: 'Typing', thinking: 'Thinking', reading: 'Reading' },
     'theme.dance': DANCE_NAMES,
     'theme.done_dance': DANCE_NAMES,
     'theme.font': { helvetica: 'Helvetica', avenir: 'Avenir', 'avenir-condensed': 'Avenir Condensed', 'sf-compact': 'SF Compact', menlo: 'Menlo', georgia: 'Georgia', charter: 'Charter', rockwell: 'Rockwell', clarendon: 'Clarendon', typewriter: 'Typewriter' },

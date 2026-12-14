@@ -11,6 +11,7 @@ theme:
   muted: "#6B6B73"
   # costume: santa # what the mascots wear: none | santa | chef | sunglasses | party | headphones | halo | crown (an agent can set its own)
   # idle: shuffle # idle animations: shuffle | none | blink | look | yawn | tap | doze | wave | coffee | boba
+  # working: shuffle # while a session works: shuffle | none | typing | thinking | reading
   # done_dance: victory # when a session finishes; any dance: haidilao | classic | moonwalk | robot | disco | sprinkler | victory | random
   font: avenir # titles, labels, status: helvetica | avenir | sf-compact | menlo
   command_font: menlo # command keys (/compact …)

@@ -1,6 +1,6 @@
 // Idle animations for the pixel mascots: what a crab gets up to while its session waits for
-// you. Each is a long, calm loop: the resting pose most of the time, with a short bit of
-// business now and then (a blink, a glance, a yawn, a wave, a sip of coffee, a nap).
+// you. Each is a long, calm loop (about 17 s): the resting pose most of the time, blinking now
+// and then, with one short bit of business (a glance, a yawn, a wave, a sip of coffee, a nap).
 // Frames are built from the mascot's own sprite by moving its eyes and claws, so every crab
 // keeps its shape; extra bits (z's, a mug, motion marks) are props drawn on top.
 import { BABY, CRAB_PARTS, FIDDLER, flip, HERMIT_CLAW, KING, paint, SLEEPY, SPRITES, type Sprite } from './sprites';
@@ -9,7 +9,15 @@ import { BABY, CRAB_PARTS, FIDDLER, flip, HERMIT_CLAW, KING, paint, SLEEPY, SPRI
  *  (may extend up to 3 px outside the 13×8 box on any side). `rows` use single chars mapped by
  *  `palette` to CSS colours; '.' is transparent; the colour 'body' means the agent's colour. */
 export interface Prop { rows: string[]; palette: Record<string, string>; x: number; y: number }
-export interface ExtraFrame { sprite: Sprite; dx: number; dy: number; beat?: 'pop' | 'down' | 'up'; props?: Prop[] }
+export interface ExtraFrame {
+  sprite: Sprite;
+  dx: number;
+  dy: number;
+  beat?: 'pop' | 'down' | 'up';
+  props?: Prop[];
+  /** The pose a costume is fitted to, when not the sprite (eyes glancing shouldn't slide a hat). */
+  dress?: Sprite;
+}
 
 export interface IdleAnim { label: string; fps: number; frames(mascot: string): ExtraFrame[] | null } // null → unsupported
 
@@ -45,7 +53,7 @@ const put = (g: Grid, r: number, c: number, v: string): void => {
 
 /** Eyelids: 'lids' closes the top half of each eye (a sleepy line), 'happy' the bottom half
  *  (a contented ^ ^, or pupils rolled up). */
-function eyelids(s: Sprite, how: 'lids' | 'happy'): Sprite {
+export function eyelids(s: Sprite, how: 'lids' | 'happy'): Sprite {
   const e = findEyes(s);
   if (!e) return s;
   // One-row eyes (the stalk crab): lids shut them; there's no half to roll up.
@@ -57,7 +65,7 @@ function eyelids(s: Sprite, how: 'lids' | 'happy'): Sprite {
 }
 
 /** Eyes glancing sideways by `d` columns (the whites, i.e. the body, fill in behind them). */
-function glance(s: Sprite, d: number): Sprite {
+export function glance(s: Sprite, d: number): Sprite {
   const e = findEyes(s);
   if (!e || d === 0) return s;
   return edit(s, (g) => {
@@ -71,7 +79,7 @@ function glance(s: Sprite, d: number): Sprite {
 }
 
 /** Glance up: just the top row of the eyes stays (pupils rolled up). */
-const lookUp = (s: Sprite): Sprite => eyelids(s, 'happy');
+export const lookUp = (s: Sprite): Sprite => eyelids(s, 'happy');
 
 // ---------------------------------------------------------------------------------------------
 // Hand-drawn poses: each crab with its right claw (the viewer's right) raised, for waving and
@@ -249,15 +257,28 @@ const STEAM: string[][] = [
 // ---------------------------------------------------------------------------------------------
 // Building loops
 
-const rest = (name: string): Sprite | null => {
+export const rest = (name: string): Sprite | null => {
   const s = SPRITES[name]?.rest;
   return s && findEyes(s) ? s : null;
 };
-const still = (sprite: Sprite, n: number, extra: Partial<ExtraFrame> = {}): ExtraFrame[] =>
+export const still = (sprite: Sprite, n: number, extra: Partial<ExtraFrame> = {}): ExtraFrame[] =>
   Array.from({ length: n }, () => ({ sprite, dx: 0, dy: 0, ...extra }));
 
 /** A blink: one frame with the lids down, between open frames. */
-const blinkAt = (s: Sprite): ExtraFrame => ({ sprite: eyelids(s, 'lids'), dx: 0, dy: 0 });
+export const blinkAt = (s: Sprite): ExtraFrame => ({ sprite: eyelids(s, 'lids'), dx: 0, dy: 0 });
+
+/** How long one idle loop lasts: mostly resting, the bit of business once in that time. */
+export const IDLE_LOOP_SECS = 17;
+
+/** The resting stretch before the business: as long as it takes to fill the loop, with a
+ *  blink every five seconds or so. Only repeats frames the loop already has, so it's cheap. */
+function wait(s: Sprite, fps: number, move: number, frame: (i: number, blink: boolean) => ExtraFrame = (_, b) => (b ? blinkAt(s) : { sprite: s, dx: 0, dy: 0 })): ExtraFrame[] {
+  const n = Math.max(2 * fps, Math.round(IDLE_LOOP_SECS * fps) - move);
+  const every = 5 * fps;
+  return Array.from({ length: n }, (_, i) => frame(i, i > 0 && i % every === Math.floor(every / 2) && n - i > fps));
+}
+/** A loop: the resting stretch, then the business. */
+const loop = (s: Sprite, fps: number, move: ExtraFrame[], frame?: (i: number, blink: boolean) => ExtraFrame): ExtraFrame[] => [...wait(s, fps, move.length, frame), ...move];
 
 export const IDLE: Record<string, IdleAnim> = {
   // Just breathing and blinking: a long rest, a blink, a while, a double blink.
@@ -267,7 +288,8 @@ export const IDLE: Record<string, IdleAnim> = {
     frames(name) {
       const s = rest(name);
       if (!s) return null;
-      return [...still(s, 14), blinkAt(s), ...still(s, 12), blinkAt(s), ...still(s, 1), blinkAt(s), ...still(s, 3)];
+      // Blinking is the business here: a blink now and then, and a double blink once a loop.
+      return loop(s, 5, [...still(s, 3), blinkAt(s), ...still(s, 1), blinkAt(s), ...still(s, 3)]);
     },
   },
 
@@ -279,8 +301,8 @@ export const IDLE: Record<string, IdleAnim> = {
       const s = rest(name);
       if (!s) return null;
       const l = glance(s, -1), r = glance(s, 1), u = lookUp(s);
-      return [
-        ...still(s, 8),
+      return loop(s, 5, [
+        ...still(s, 3),
         ...still(l, 5),
         ...still(s, 1),
         ...still(r, 5),
@@ -289,7 +311,7 @@ export const IDLE: Record<string, IdleAnim> = {
         ...still(s, 2),
         blinkAt(s),
         ...still(s, 3),
-      ];
+      ]);
     },
   },
 
@@ -306,8 +328,8 @@ export const IDLE: Record<string, IdleAnim> = {
       const ea = findEyes(alert) ?? e;
       const reach = eyelids(alert, 'lids');
       const sleepy = eyelids(s, 'lids');
-      return [
-        ...still(s, 14),
+      return loop(s, 5, [
+        ...still(s, 2),
         { sprite: sleepy, dx: 0, dy: 0, props: [mouth(e, false)] },
         { sprite: reach, dx: 0, dy: 0, props: [mouth(ea, false)] },
         { sprite: reach, dx: 0, dy: -0.5, props: [mouth(ea, true)] },
@@ -319,7 +341,7 @@ export const IDLE: Record<string, IdleAnim> = {
         ...still(s, 3),
         blinkAt(s),
         ...still(s, 6),
-      ];
+      ]);
     },
   },
 
@@ -336,8 +358,8 @@ export const IDLE: Record<string, IdleAnim> = {
       const foot = footOf(s);
       const dust: Prop[] = foot ? [{ rows: ['D...D', '.D.D.'], palette: { D: MARK }, x: foot.c - 2, y: foot.r }] : [];
       const tap = (): ExtraFrame[] => [{ sprite: up, dx: 0, dy: 0 }, { sprite: side, dx: 0, dy: 0, props: dust }];
-      return [
-        ...still(s, 12),
+      return loop(s, 6, [
+        ...still(s, 2),
         ...still(side, 2),
         ...tap(), ...tap(), ...tap(),
         ...still(side, 4),
@@ -346,7 +368,7 @@ export const IDLE: Record<string, IdleAnim> = {
         ...still(s, 4),
         blinkAt(s),
         ...still(s, 4),
-      ];
+      ]);
     },
   },
 
@@ -359,7 +381,7 @@ export const IDLE: Record<string, IdleAnim> = {
       const s = rest(name);
       if (!s) return null;
       const lids = eyelids(s, 'lids');
-      const out: ExtraFrame[] = [...still(s, 4), blinkAt(s), ...still(s, 2), ...still(lids, 2), { sprite: s, dx: 0, dy: 0 }, ...still(lids, 2)];
+      const out: ExtraFrame[] = [...still(s, 2), blinkAt(s), ...still(s, 2), ...still(lids, 2), { sprite: s, dx: 0, dy: 0 }, ...still(lids, 2)];
       // Asleep: breathe (sink half a pixel every other second), a z every four frames.
       for (let i = 0; i < 24; i++) {
         const props: Prop[] = [];
@@ -372,7 +394,8 @@ export const IDLE: Record<string, IdleAnim> = {
       const alert = SPRITES[name]!.alert;
       out.push({ sprite: alert, dx: 0, dy: -0.5, props: [{ rows: ['!'], palette: { '!': '#FFF6D5' }, x: 13, y: -1 }] });
       out.push(...still(s, 1), blinkAt(s), ...still(s, 3));
-      return out;
+      // The nap fills most of the loop: awake about 7 s between naps.
+      return loop(s, 4, out);
     },
   },
 
@@ -387,8 +410,8 @@ export const IDLE: Record<string, IdleAnim> = {
       const [a, b] = poses;
       const ha = eyelids(a, 'happy'), hb = eyelids(b, 'happy');
       const swish = (x: number): Prop => ({ rows: ['M', '.', 'M'], palette: { M: MARK }, x, y: 0 });
-      return [
-        ...still(s, 14),
+      return loop(s, 5, [
+        ...still(s, 2),
         { sprite: a, dx: 0, dy: 0 },
         { sprite: hb, dx: 0, dy: 0, props: [swish(13)] },
         { sprite: ha, dx: 0, dy: 0 },
@@ -398,7 +421,7 @@ export const IDLE: Record<string, IdleAnim> = {
         ...still(s, 6),
         blinkAt(s),
         ...still(s, 4),
-      ];
+      ]);
     },
   },
 
@@ -420,13 +443,14 @@ export const IDLE: Record<string, IdleAnim> = {
       const heart = (y: number): Prop => ({ rows: ['H.H', 'HHH', '.H.'], palette: { H: '#FF7A9C' }, x: 12, y });
       const bliss = eyelids(s, 'happy');
       const out: ExtraFrame[] = [];
-      for (let i = 0; i < 16; i++) out.push({ sprite: i === 9 ? blinkAt(s).sprite : s, dx: 0, dy: 0, props: floor(i) });
+      for (let i = 0; i < 4; i++) out.push({ sprite: s, dx: 0, dy: 0, props: floor(i) });
       out.push({ sprite: s, dx: 0, dy: 0, props: sip });
       out.push(...still(bliss, 2, { props: sip }), ...still(bliss, 2, { dy: -0.5, props: sip }), ...still(bliss, 1, { props: sip }));
       out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor(0), heart(-1)] });
       out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor(1), heart(-2)] });
       for (let i = 2; i < 8; i++) out.push({ sprite: s, dx: 0, dy: 0, props: floor(i) });
-      return out;
+      // Before it: the mug steaming on the floor (the steam's four frames, over and over).
+      return loop(s, 5, out, (i, blink) => ({ sprite: blink ? blinkAt(s).sprite : s, dx: 0, dy: 0, props: floor(i) }));
     },
   },
   // Boba: the same break with a milk tea — cup on the floor, a long sip through the straw
@@ -448,13 +472,13 @@ export const IDLE: Record<string, IdleAnim> = {
       const heart = (y: number): Prop => ({ rows: ['H.H', 'HHH', '.H.'], palette: { H: '#FF7A9C' }, x: 12, y });
       const bliss = eyelids(s, 'happy');
       const out: ExtraFrame[] = [];
-      for (let i = 0; i < 16; i++) out.push({ sprite: i === 11 ? blinkAt(s).sprite : s, dx: 0, dy: 0, props: floor });
+      for (let i = 0; i < 4; i++) out.push({ sprite: s, dx: 0, dy: 0, props: floor });
       out.push({ sprite: s, dx: 0, dy: 0, props: sipAt(-1) });
       for (const pearl of [0, 1, -1, 0, 1]) out.push({ sprite: bliss, dx: 0, dy: pearl === 1 ? -0.5 : 0, props: sipAt(pearl) });
       out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor, heart(-1)] });
       out.push({ sprite: bliss, dx: 0, dy: 0, props: [...floor, heart(-2)] });
       for (let i = 0; i < 6; i++) out.push({ sprite: s, dx: 0, dy: 0, props: floor });
-      return out;
+      return loop(s, 5, out, (_, blink) => ({ sprite: blink ? blinkAt(s).sprite : s, dx: 0, dy: 0, props: floor }));
     },
   },
 };
