@@ -217,6 +217,7 @@ class AgentDeckAction extends SingletonAction<Settings> {
   override async onKeyDown(ev: KeyDownEvent<Settings>): Promise<void> {
     const entry = keys.get(ev.action.id);
     if (!entry) return;
+    pressDown(entry.slot);
     if (!holdable().has(entry.slot)) return run(entry, 'press', ev.action.device.id);
     clearTimeout(held.get(ev.action.id));
     held.set(
@@ -230,6 +231,7 @@ class AgentDeckAction extends SingletonAction<Settings> {
 
   override async onKeyUp(ev: KeyUpEvent<Settings>): Promise<void> {
     const entry = keys.get(ev.action.id);
+    if (entry) pressUp(entry.slot);
     const timer = held.get(ev.action.id);
     if (!entry || timer === undefined) return;
     clearTimeout(timer);
@@ -477,6 +479,93 @@ const frame = (file: string): Buffer | null => {
   return b;
 };
 
+// Press feedback, like the Stream Deck app's own: the key shrinks while held and pops back
+// on release. Done here, straight on the native image, so it shows at once (a CLI render
+// takes ~0.5 s). Frames are the key's current image scaled about its centre.
+const PRESS_DOWN = [0.9, 0.85];
+const PRESS_UP = [0.93];
+const PRESS_MAX_MS = 3000;
+type Press = { nn: string; base: Buffer; last: Buffer | null; downAt: number; upAt: number | null };
+const presses = new Map<string, Press>();
+
+function squish(bmp: Buffer, k: number): Buffer {
+  const w = bmp.readInt32LE(18);
+  const h = Math.abs(bmp.readInt32LE(22));
+  const bpp = bmp.readUInt16LE(28) / 8;
+  const off = bmp.readUInt32LE(10);
+  const row = (w * bpp + 3) & ~3;
+  const out = Buffer.from(bmp);
+  out.fill(0, off);
+  const cx = (w - 1) / 2;
+  const cy = (h - 1) / 2;
+  for (let y = 0; y < h; y++) {
+    const sy = Math.round(cy + (y - cy) / k);
+    if (sy < 0 || sy >= h) continue;
+    for (let x = 0; x < w; x++) {
+      const sx = Math.round(cx + (x - cx) / k);
+      if (sx < 0 || sx >= w) continue;
+      bmp.copy(out, off + y * row + x * bpp, off + sy * row + sx * bpp, off + sy * row + sx * bpp + bpp);
+    }
+  }
+  return out;
+}
+
+function pressDown(slot: number): void {
+  const nn = pad(slot);
+  try {
+    const base = readFileSync(join(NATIVE_DIR, `key-${nn}.bmp`));
+    if (base.length < 54 || base.toString('latin1', 0, 2) !== 'BM') return;
+    presses.set(nn, { nn, base, last: null, downAt: Date.now(), upAt: null });
+    pressTick();
+  } catch {
+    // no native image for this key
+  }
+}
+
+function pressUp(slot: number): void {
+  const p = presses.get(pad(slot));
+  if (p && p.upAt === null) p.upAt = Date.now();
+}
+
+/** Writes the pressed keys' frames; returns true if any image changed. */
+function pressTick(): boolean {
+  const now = Date.now();
+  let wrote = false;
+  for (const p of presses) {
+    const [nn, st] = p;
+    const out = join(NATIVE_DIR, `key-${nn}.bmp`);
+    // A render or an animation frame replaced the image meanwhile: squish that instead.
+    try {
+      const cur = readFileSync(out);
+      if (st.last && !cur.equals(st.last)) st.base = cur;
+    } catch {
+      // keep the old base
+    }
+    if (st.upAt === null && now - st.downAt > PRESS_MAX_MS) st.upAt = now;
+    let img: Buffer;
+    if (st.upAt === null) {
+      img = squish(st.base, PRESS_DOWN[Math.min(PRESS_DOWN.length - 1, Math.floor((now - st.downAt) / 50))]!);
+    } else {
+      const i = Math.floor((now - st.upAt) / 50);
+      if (i >= PRESS_UP.length) {
+        img = st.base;
+        presses.delete(nn);
+        shownFrame.delete(nn); // let a running animation redraw its frame
+      } else img = squish(st.base, PRESS_UP[i]!);
+    }
+    if (st.last && img.equals(st.last)) continue;
+    writeFileSync(`${out}.press.tmp`, img);
+    renameSync(`${out}.press.tmp`, out);
+    st.last = img;
+    wrote = true;
+  }
+  if (wrote) {
+    writeFileSync(`${NATIVE_DIR}/rev.press.tmp`, `${now}\n`);
+    renameSync(`${NATIVE_DIR}/rev.press.tmp`, join(NATIVE_DIR, 'rev'));
+  }
+  return wrote;
+}
+
 // Every 50 ms: write each live slot's current frame if it moved on, then bump `rev` once.
 setInterval(() => {
   loadAnim();
@@ -487,6 +576,7 @@ setInterval(() => {
     if (a.until !== null && now >= a.until) continue;
     if (!a.frames.length) continue;
     live.add(nn);
+    if (presses.has(nn)) continue; // the press squish owns the key for now
     const i = Math.floor((now * a.fps) / 1000) % a.frames.length;
     if (shownFrame.get(nn) === i) continue;
     const bytes = frame(a.frames[i]!);
@@ -497,6 +587,7 @@ setInterval(() => {
     shownFrame.set(nn, i);
     wrote = true;
   }
+  if (pressTick()) wrote = false; // pressTick bumped rev already
   if (wrote) {
     writeFileSync(`${NATIVE_DIR}/rev.anim.tmp`, `${now}\n`);
     renameSync(`${NATIVE_DIR}/rev.anim.tmp`, join(NATIVE_DIR, 'rev'));
