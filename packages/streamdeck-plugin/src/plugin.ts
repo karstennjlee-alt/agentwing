@@ -125,20 +125,36 @@ function claimKeys(): void {
       `claimed ${slots.join(',')} — ${[...byDevice].map(([d, s]) => `${d}${streamDeck.devices.getDeviceById(d)?.isConnected ? '' : ' (offline)'}: ${s.sort((a, b) => a - b).join(',')}`).join(' | ')}`,
     );
     // The keys this page sets (pages: each page's AgentDeck keys carry their own settings,
-    // standing in for deck.yaml's keys at those slots while the page is shown).
-    const page: Record<string, Record<string, unknown>> = {};
-    for (const k of live) if (k.key) page[String(k.slot)] = k.key;
-    const pageJson = `${JSON.stringify(page, null, 2)}\n`;
+    // standing in for deck.yaml's keys at those slots while the page is shown). A slot whose
+    // key isn't showing (another page is) keeps its last setting: forgetting it would redraw
+    // the slot from deck.yaml and flash that for a moment when the page comes back. A shown
+    // key with no settings of its own ("From deck.yaml", Claude Session) clears its slot.
     const pageFile = join(ROOT, 'page-keys.json');
+    let page: Record<string, Record<string, unknown>> = {};
+    try {
+      page = JSON.parse(readFileSync(pageFile, 'utf8')) as typeof page;
+    } catch {
+      page = {};
+    }
+    for (const k of live) {
+      if (k.key) page[String(k.slot)] = k.key;
+      else delete page[String(k.slot)];
+    }
+    const pageJson = `${JSON.stringify(Object.fromEntries(Object.entries(page).sort(([a], [b]) => Number(a) - Number(b))), null, 2)}\n`;
+    // Hand DeckBridge its keys only once their images are drawn, so a page coming back
+    // never shows a stale image first.
+    const claim = (): void => {
+      writeFileSync(join(dir, 'claimed.tmp'), `${slots.join(',')}\n`);
+      renameSync(join(dir, 'claimed.tmp'), join(dir, 'claimed'));
+      writeFileSync(join(dir, 'rev.claim.tmp'), `${Date.now()}\n`);
+      renameSync(join(dir, 'rev.claim.tmp'), join(dir, 'rev'));
+    };
     if (!existsSync(pageFile) || readFileSync(pageFile, 'utf8') !== pageJson) {
       writeFileSync(`${pageFile}.tmp`, pageJson);
       renameSync(`${pageFile}.tmp`, pageFile);
-      if (existsSync(CLI)) execFile(CLI, ['render'], { timeout: 15_000 }, () => undefined);
-    }
-    writeFileSync(join(dir, 'claimed.tmp'), `${slots.join(',')}\n`);
-    renameSync(join(dir, 'claimed.tmp'), join(dir, 'claimed'));
-    writeFileSync(join(dir, 'rev.claim.tmp'), `${Date.now()}\n`);
-    renameSync(join(dir, 'rev.claim.tmp'), join(dir, 'rev'));
+      if (existsSync(CLI)) execFile(CLI, ['render'], { timeout: 15_000 }, claim);
+      else claim();
+    } else claim();
   }, 150);
 }
 
@@ -283,8 +299,8 @@ streamDeck.ui.onSendToPlugin<DeckMsg>((ev) => {
 });
 
 /**
- * A short live demo on the deck after a look change in the panel: the chosen dance or idle
- * animation, or a few seconds of blinking so the crabs are seen wearing the new costume
+ * A short live demo on the deck after a look change in the panel: the chosen dance, idle or
+ * working animation, or a few seconds of blinking so the crabs are seen wearing the new costume
  * (only the one crab, for that crab's own costume). Arguments for `agentdeck dance`.
  */
 function preview(name: string, value: string): string[] | null {
@@ -297,6 +313,8 @@ function preview(name: string, value: string): string[] | null {
     case 'idle':
       // "A bit of everything" shows one of them; "Stay still" has nothing to show.
       return value === 'none' || !/^[a-z]+$/.test(value) ? null : ['6', `idle:${value === 'shuffle' ? 'wave' : value}`];
+    case 'working':
+      return value === 'none' || !/^[a-z]+$/.test(value) ? null : ['6', `work:${value === 'shuffle' ? 'typing' : value}`];
     case 'costume':
       return ['4', 'idle:blink'];
     default:
