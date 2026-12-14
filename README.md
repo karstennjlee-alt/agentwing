@@ -1,19 +1,87 @@
 # AgentDeck
 
-AgentDeck turns a 15-key LCD macro pad into a control surface for AI coding agents. Each
-agent (Claude Code, Codex, Gemini and other terminal CLIs) gets a key that shows its live
-state: idle, thinking, waiting for approval, done. One press focuses that agent's terminal;
-other keys approve, reject or interrupt the active agent, type slash commands, or open apps
-and URLs. The whole layout lives in one YAML file, every key image is rendered locally from
-it, and agents themselves can rearrange the deck through an MCP server.
+AgentDeck turns a 15-key LCD macro pad into a control panel for AI coding agents. Every open
+Claude Code session (and Codex, Gemini and other terminal CLIs) gets its own key with a little
+pixel crab that shows what the session is doing: idle, working, waiting for your approval, or
+done. Press a crab to jump to that session's terminal tab. Other keys approve or stop the
+selected session, type commands into it, run commands in a new terminal, or open apps and
+websites.
 
-- Live agent status on the keys and on the side display strip, driven by agent hooks
-- Approve / reject / interrupt keys that only fire while an agent is actually asking
-- One declarative `deck.yaml`: agents, per-CLI keystrokes, 15 keys, theme
-- Locally rendered icons: macOS app icons, Simple Icons, or your own PNG/SVG art
-- No shell actions in the config: every key is one of a fixed set of typed actions
-- MCP server so an agent can list, change and preview keys itself
-- No telemetry
+- **Live status on every session key**: the crab types, thinks and reads while its session
+  works, and dances when it's done. The side strip shows the selected session's status,
+  title and how full its context window is.
+- **Works with the terminal you already use**: Terminal, iTerm2, Ghostty, tmux, WezTerm, and
+  VS Code / Cursor. No wrapper and no special launch: AgentDeck finds running sessions itself.
+- **Set up in the Stream Deck app**: drag actions onto keys, and change everything (crab,
+  colour, costume, animations, terminal, fonts) in the key's settings panel.
+- **Agents can rearrange the deck themselves** through an MCP server.
+- **Local only**: no telemetry, no network calls.
+
+## Quick start
+
+You need:
+
+- an Apple silicon Mac;
+- the AJAZZ AKP153E deck (revision 2), plugged in over USB;
+- [Node.js](https://nodejs.org) 20 or newer (`brew install node` works);
+- the Elgato [Stream Deck app](https://www.elgato.com/downloads), **version 7.6.0**, with
+  automatic updates turned off (Stream Deck > Preferences > General). Newer versions refuse
+  the deck; see [Troubleshooting](#troubleshooting).
+
+Then:
+
+```sh
+git clone <this repository> ~/agentdeck
+cd ~/agentdeck
+./install.sh --dry-run   # shows every step and changes nothing
+./install.sh             # asks before anything that touches a running app
+```
+
+The installer explains each step as it goes. When it finishes:
+
+1. **Pair the deck.** Open <http://localhost:3000> (DeckBridge's page), pair the deck, then
+   run `./install.sh` once more so it can set up the side strip.
+2. **Grant permissions** when macOS asks (see [Permissions](#permissions)). If a key does
+   nothing, this is usually why.
+3. **Check everything:** `~/.agentdeck/bin/agentdeck doctor` lists each part with ✓ or ✗ and
+   how to fix it.
+4. **Start a Claude session** in any terminal. Its crab appears on the deck within a second.
+
+## Using it
+
+| Key | What it does |
+| --- | --- |
+| **Crab** (session) | Shows that session's status. Press: switch to its terminal tab, window or editor chat. An empty crab key (**+ NEW**) starts a new session in your preferred terminal. |
+| **Approve** | Says yes to the selected session's permission prompt. Only works while it is asking. |
+| **Stop** | Stops the selected session (Esc). Does nothing if there's nothing to stop. |
+| **Send Command** | Types a command into the selected session: a slash command like `/compact`, a shell command like `!git status`, or a sentence for Claude. Can be set to need two presses. |
+| **Run Command** | Opens a new terminal window or tab and runs a command there (`npm run dev`, `ssh myserver`). |
+| **Open App / Open Website / Run Shortcut** | What they say. App keys show the app's icon and a dot while it's running. |
+
+The **selected** session has a coloured outline; command keys act on it. Selecting happens by
+pressing its crab, or by clicking into its terminal tab.
+
+**What the crab shows:**
+
+| Crab | Status |
+| --- | --- |
+| Typing, thinking or reading; yellow **WORKING** | Working on your request |
+| Claws up; red **APPROVE** | Waiting for you to approve something |
+| A short victory dance; green **DONE** | The turn finished. It becomes idle once you've looked at that session. |
+| Blinking, looking around, sipping coffee; grey **IDLE** | Idle |
+| Dimmed; **+ NEW** | No session on this key yet |
+
+**Settings.** Select any AgentDeck key in the Stream Deck app and open its settings panel:
+
+- **This crab**: mascot (10 crabs, plus Codex, Gemini and robot characters), colour, costume
+  (santa hat, chef hat, sunglasses, party hat, headphones, halo, crown), name and folder.
+  "This crab" or "All crabs" picks whether a change applies to one key or every key. Changes
+  preview live on the deck.
+- **Deck settings**: terminal for new sessions (only installed ones are listed), new window
+  or new tab, fonts, how apps are drawn, and the idle, working and "done" animations.
+
+Everything is stored in `~/.agentdeck/deck.yaml`, so you can also edit it by hand, or use
+`agentdeck get` and `agentdeck set` (see below).
 
 ## Hardware
 
@@ -21,65 +89,63 @@ it, and agents themselves can rearrange the deck through an MCP server.
 | --- | --- |
 | Deck | AJAZZ AKP153E, revision 2 (USB `0x0300:0x3010`) |
 | Keys | 15 LCD keys, 5 x 3, 95 x 95 px each |
-| Side strip | 3 display-only zones on the right (slots 16-18), 95 x 95 px each |
+| Side strip | 3 display-only zones on the right, 95 x 95 px each. They show status; they are not buttons. |
 | Host | macOS on Apple silicon |
-| Software | Elgato Stream Deck 7.6.0, DeckBridge (patched fork), Node.js 20+ |
+| Software | Elgato Stream Deck 7.6.0, DeckBridge (patched fork, bundled), Node.js 20+ |
 
 The deck is not an Elgato product. [DeckBridge](https://github.com/lukasMega/DeckBridge)
 drives it over USB and presents it to the Elgato Stream Deck app as a Stream Deck MK.2
-network dock, so the standard Stream Deck plugin SDK works unchanged. AgentDeck uses a local
-DeckBridge fork that adds the AKP153E rev. 2 side strip, an "image file" side-key widget,
-and `DECKBRIDGE_NATIVE_KEY_DIR`, which shows pre-rendered key images at the panel's native
-95 px instead of scaling the app's 144 px images down.
+network dock, so the standard Stream Deck plugin SDK works unchanged. AgentDeck bundles a
+DeckBridge fork (`vendor/deckbridge`) that adds:
+
+- the AKP153E rev. 2 side strip and an "image file" side-key widget;
+- `DECKBRIDGE_NATIVE_KEY_DIR`, which shows AgentDeck's pre-rendered key images at the panel's
+  native 95 px instead of scaling the app's 144 px images down;
+- automatic recovery when the Stream Deck app drops the connection (re-pairing, a fresh
+  Bonjour announcement, and as a last resort restarting the app), including after sleep.
 
 ## Architecture
 
 ```
                     USB HID                    network dock (CORA)              plugin SDK (WebSocket)
  AKP153E deck  <------------>  DeckBridge  <-------------------------->  Elgato   <------------------>  AgentDeck plugin
- 15 keys + strip               (LaunchAgent)   emulates Stream Deck MK.2  Stream Deck                    com.agentdeck.slot
-      ^                             |                                     app 7.6.0                       on every key
-      |                             | reads                                                                    |
-      |                             v                                                                          | key press
-      +---- 95 px key BMPs   ~/.agentdeck/native/key-NN.bmp                                                    v
-      +---- strip images     ~/.agentdeck/strip/side-0N.bmp                                         agentdeck press <slot>
-                                    ^                                                                          |
-                                    | writes                                                                   v
- deck.yaml --------------->  icon-gen  <--------  ~/.agentdeck/state.json  <---------  agent hooks      deck.yaml action:
- (~/.agentdeck/deck.yaml)    (resvg)              active agent, per-agent    (agentdeck hook <event>)   focus agent, send keys,
-        ^                       |                 state                                                 open app / URL, ...
-        |                       +--> ~/.agentdeck/render/key-NN.png (144 px, shown by the plugin)
+ 15 keys + strip               (LaunchAgent)   emulates Stream Deck MK.2  Stream Deck                    (actions on keys)
+      ^                             |                                     app 7.6.0                       |
+      |                             | reads                                                               | key press
+      +---- 95 px key BMPs   ~/.agentdeck/native/key-NN.bmp  <-- animation frames (plugin, 50 ms)         v
+      +---- strip images     ~/.agentdeck/strip/side-0N.bmp                                      agentdeck serve (kept warm)
+                                    ^                                                                     |
+                                    | writes                                                              v
+ deck.yaml --------------->  icon-gen  <--------  ~/.agentdeck/state.json  <---------  agent hooks      focus a session, send
+ (~/.agentdeck/deck.yaml)    (resvg)              selected session, per-     (agentdeck hook <event>)   keys, run, open app / URL
+        ^                       |                 session status
+        |                       +--> ~/.agentdeck/render/key-NN.png (144 px, shown in the Stream Deck app)
         |
  MCP server (stdio)  ---  agents call list_buttons, set_button, render_key_icon, preview_key, set_agent_state
 ```
 
 - **packages/core**: `deck.yaml` schema and loading, `state.json`, key actions, hook handling,
-  terminal and tmux routing, session discovery.
-- **packages/icon-gen**: renders every key (PNG for the plugin, native 95 px BMP for
-  DeckBridge) and the 95 x 285 px side strip, sliced into three zones. Files are only
-  rewritten when their bytes change.
+  terminal, tmux and editor routing, session discovery, settings.
+- **packages/icon-gen**: draws every key (PNG for the Stream Deck app, native 95 px BMP for
+  DeckBridge), the animation frames, and the 95 x 285 px side strip, sliced into three zones.
+  Files are only rewritten when their bytes change.
 - **packages/cli**: the `agentdeck` command used by the plugin, the hooks and you.
-- **packages/streamdeck-plugin**: one generic action, *AgentDeck Slot*. It works out its
-  slot (1-15) from its key position, shows that slot's image, and calls `agentdeck press`.
+- **packages/streamdeck-plugin**: the actions in the Stream Deck app, their settings panel,
+  the press animation, and the animation player. It keeps one `agentdeck serve` running so a
+  press doesn't wait for Node.js to start.
 - **packages/mcp-server**: stdio MCP server that edits `deck.yaml` and re-renders.
+- **packages/vscode-companion**: a small VS Code / Cursor extension so the deck can find and
+  type into the editor's terminals and chats.
 
 ## Install
 
-Needs an Apple silicon Mac, Node.js 20+ (`brew install node`, or the installer from
-nodejs.org) and Elgato Stream Deck **7.6.0** with automatic updates off.
-
-```sh
-cd ~/agentdeck          # keep the checkout here: the agentdeck command runs from it
-./install.sh --dry-run  # print every step, change nothing
-./install.sh            # asks before anything that touches a running app
-```
-
-`install.sh` is idempotent (run it again after pulling, and once more after pairing). It:
+`install.sh` is idempotent: run it again after pulling, and once more after pairing. It:
 
 1. checks macOS/arm64, Node.js, the Stream Deck version and tmux (optional);
 2. runs `npm ci` (only when needed) and builds the CLI, plugin and MCP server;
-3. runs `agentdeck init`: `~/.agentdeck` (copies `deck.yaml` only if you have none), the
-   `~/.agentdeck/bin/agentdeck` command, and renders every key;
+3. runs `agentdeck init`: creates `~/.agentdeck`, copies `deck.yaml` only if you have none,
+   installs the `~/.agentdeck/bin/agentdeck` command, and renders every key. For a new
+   `deck.yaml` it picks the terminal for new sessions: Ghostty 1.4+, else iTerm2, else Terminal;
 4. copies the Stream Deck plugin into the app's `Plugins` folder (`--dev`: symlinks it) and
    offers to quit and reopen the app, which loads plugins only at startup;
 5. writes `~/.agentdeck/profiles/AgentDeck-{MK2,NetworkDock}.streamDeckProfile` (the deck
@@ -92,8 +158,9 @@ cd ~/agentdeck          # keep the checkout here: the agentdeck command runs fro
    `claude mcp add --scope user agentdeck`;
 8. if Codex is installed, adds `[mcp_servers.agentdeck]` and `notify = [agentdeck, "codex-notify"]`
    to `~/.codex/config.toml` (backup first; an existing `notify` is left alone);
-9. explains the macOS permissions and offers to open the Accessibility pane;
-10. ends with `agentdeck doctor`, which checks all of the above (✓ / ✗ with a fix).
+9. installs the VS Code / Cursor companion extension if `code` or `cursor` is installed;
+10. explains the macOS permissions and offers to open the Accessibility pane;
+11. ends with `agentdeck doctor`, which checks all of the above (✓ / ✗ with a fix).
 
 Options: `--dry-run`, `--yes`, `--dev`, `--deckbridge <path>` (a built DeckBridge checkout on
 branch `akp153e-rev2-side-keys`, a runtime folder, or a compiled binary; default
@@ -101,21 +168,23 @@ branch `akp153e-rev2-side-keys`, a runtime folder, or a compiled binary; default
 `--skip-build`, `--skip-launch` (files only: no launchctl, open, osascript or `claude`; forced on
 when `$HOME` is not your real home, so `HOME=$(mktemp -d) ./install.sh --yes` is a safe test).
 
-Then pair the deck in DeckBridge's web UI (<http://localhost:3000>) and run
-`~/.agentdeck/bin/agentdeck doctor`. `./uninstall.sh` reverses every step (same `--dry-run`,
-`--yes`, `--skip-launch`; `--purge` also deletes `~/.agentdeck`).
+`./uninstall.sh` reverses every step (same `--dry-run`, `--yes`, `--skip-launch`; `--purge`
+also deletes `~/.agentdeck`).
 
 ## Agent sessions
 
 AgentDeck finds agent CLIs that are already running (`claude`, `codex`, `gemini`, `aider`,
-`opencode`, `goose`) in any terminal tab: no wrapper, no special launch, tmux optional.
-`agentdeck sessions` lists what it finds; the plugin runs `agentdeck sync` every 3 s.
+`opencode`, `goose`) in any terminal tab: no wrapper, no special launch, tmux optional. The
+plugin checks the running processes every half second, so a session gets its key, or loses
+it, within about a second. `agentdeck sessions` lists what it finds.
 
-- **Binding.** Each agent key shows one live session, oldest first. A tmux session named after
-  a key (`agent1`) always lands on that key. When a CLI exits, its key goes offline.
-- **Agent key.** Focuses that session's tab. On an empty key it opens a new tab (in
-  `terminal:`) running the key's `cli` in its `cwd`; with `launch: tmux`, inside tmux.
-- **Command keys** go to the last selected agent, by where it runs:
+- **Binding.** Each crab key shows one live session, oldest first. A tmux session named after
+  a key (`agent1`) always lands on that key. When a CLI exits, its key goes back to **+ NEW**.
+- **Crab key.** Switches to that session's tab. On an empty key it starts a new session (in
+  `terminal:`, as a new window or tab per `open_in:`) running the key's `cli` in its `cwd`;
+  with `launch: tmux`, inside tmux.
+- **Following.** Clicking into a session's tab yourself selects its crab too.
+- **Command keys** go to the selected session, by where it runs:
 
 | Host | Text and Enter | Other keys (Esc, Ctrl-C, ...) | Needs |
 |---|---|---|---|
@@ -125,61 +194,85 @@ AgentDeck finds agent CLIs that are already running (`claude`, `codex`, `gemini`
 | Ghostty 1.4+ | `input text` to the terminal with that tty, then `send key "enter"` | `send key` to that terminal (no Meta/Alt chords) | Automation; `macos-applescript` on (default) |
 | Ghostty 1.3 | focus only (the terminal in the session's directory, else the app) | focus only | Ghostty 1.4 for keys, or tmux |
 | WezTerm | `wezterm cli send-text --no-paste` to the pane with that tty | same, as bytes | nothing (the `wezterm` command from WezTerm.app or Homebrew) |
-| VS Code, Cursor (integrated terminal) | the companion's `terminal.sendText` to the terminal running the agent, then Enter | same, as bytes | the AgentDeck companion extension (`install.sh` installs it) |
+| VS Code, Cursor (integrated terminal) | the companion's `terminal.sendText` to the terminal running the agent, then Enter | same, as bytes | the AgentDeck companion extension |
 | VS Code, Cursor (Claude Code chat panel) | none: it takes commands in the editor | none | shown when `editor_sessions: true` (default) |
+| Claude desktop app | none | none | shown when `desktop_sessions: true` |
 | kitty, Warp, Alacritty | focus only | focus only | run the agent in tmux for keys |
 
-Ghostty and WezTerm support is written from their documentation and source and has not yet
-been tried against a live Ghostty or WezTerm. A key is only sent once the exact terminal is
+Terminal, iTerm2, Ghostty 1.4, tmux and VS Code have been tested live; WezTerm support is
+written from its documentation and has not. A key is only sent once the exact terminal is
 found by tty; otherwise the deck refuses rather than type into the wrong tab. kitty can only be
 scripted with `allow_remote_control` and `listen_on` set, Warp has no scripting interface and
 Alacritty can't send text to a window, so they get focus only.
 
-**VS Code and Cursor.** An agent key raises the exact editor window (by reopening its folder or
-`.code-workspace`, which focuses the window that has it, never a sub-folder that would open a new
-one), then shows the integrated terminal running the agent. Text and keys need the AgentDeck
-companion extension (`packages/vscode-companion`, installed by `install.sh` with
-`code --install-extension` / `cursor --install-extension`; reload open windows once). In each
+**VS Code and Cursor.** A crab key raises the exact editor window (by reopening its folder or
+`.code-workspace`, which focuses the window that has it), then shows the integrated terminal
+running the agent, or the Claude Code chat tab. Text and keys need the AgentDeck companion
+extension (`packages/vscode-companion`; reload open windows once after installing). In each
 window it publishes the window's folders and terminals to `~/.agentdeck/vscode/` (0700) and
 answers on a socket there; it acts only on a terminal whose shell is an ancestor of the agent's
-process, so it never types into the wrong terminal. Without it, the deck focuses the window and
-refuses keys. Chats in the Claude Code extension's own panel show on the agent keys too
-(`editor_sessions: false` hides them); pressing the key reveals the chat's tab, but nothing outside
-the editor can type into them. With an editor in front, the deck follows its focused window's
-active terminal.
+process, so it never types into the wrong terminal. A new chat in the Claude Code panel
+appears on the deck once you've sent its first message (that is when the extension starts it).
 
-- **Hooks** find their agent from the CLI process that ran them, so status works in any host.
+**Hooks** find their session from the CLI process that ran them, so status works in any host.
+Hooks can finish out of order; each carries the time it fired, and older ones are ignored.
+
+## Command line
+
+`~/.agentdeck/bin/agentdeck` (add `~/.agentdeck/bin` to your `PATH` if you like):
+
+| Command | What it does |
+| --- | --- |
+| `agentdeck doctor` | Checks the whole setup and says how to fix what's wrong. |
+| `agentdeck sessions` | Lists the agent sessions it can see. |
+| `agentdeck get [--json]` | Shows the deck settings. `agentdeck get agent1` shows one crab's. |
+| `agentdeck set <name> <value>` | Changes a setting, e.g. `set terminal ghostty`, `set open_in tab`, `set theme.idle coffee`, `set agent1.costume santa`, `set agent1.mascot crab-king`. `default` removes a crab's own value. |
+| `agentdeck dance <seconds> [style]` | Makes every crab dance, or preview an animation: `dance 6 moonwalk`, `dance 6 idle:boba`, `dance 8 work:typing`. |
+| `agentdeck render` | Redraws every key (after editing `deck.yaml` by hand). |
+| `agentdeck press <slot>` | Presses a key from the command line. |
 
 ## deck.yaml reference
 
 `agentdeck init` copies the repository's `deck.yaml` to `~/.agentdeck/deck.yaml`. Edit that
-copy, then run `agentdeck render` (hooks and the MCP server re-render on their own). Slots are
-numbered 1-15, left to right, top to bottom.
+copy, then run `agentdeck render` (the settings panel, hooks and the MCP server re-render on
+their own). Slots are numbered 1-15, left to right, top to bottom. Keys placed in the Stream
+Deck app override the matching slots here for the page shown.
 
 ```yaml
 version: 1
-theme: { background: "#050505", foreground: "#EDEDED", muted: "#6B6B73" }
-terminal: terminal            # where new sessions open: terminal | iterm | ghostty
-launch: terminal              # terminal | tmux
+theme:
+  background: "#050505"
+  foreground: "#EDEDED"
+  muted: "#6B6B73"
+  font: avenir
+  idle: shuffle          # what idle crabs do
+  working: shuffle       # what busy crabs do: typing | thinking | reading | shuffle | none
+  costume: none
+terminal: ghostty        # where new sessions open: terminal | iterm | ghostty
+open_in: window          # window | tab
+launch: terminal         # terminal | tmux
 agents:
   agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
 clis:
   claude: { command: claude, approve: [Enter], reject: [Escape], interrupt: [Escape] }
 keys:
   1: { type: agent, agent: agent1 }
-  4: { type: preset, preset: approve, label: Approve }
-  10: { type: send, text: /compact }
-  14: { type: open_url, url: "https://github.com", icon: "si:github" }
+  6: { type: preset, preset: approve, label: Approve }
+  8: { type: send, text: /compact }
+  9: { type: send, text: "!git status", label: git status }
+  12: { type: run, command: "npm run dev", label: dev server }
+  14: { type: open_app, app: Claude }
 ```
 
 ### Key types
 
 | `type` | Fields | What a press does |
 | --- | --- | --- |
-| `agent` | `agent` (an id from `agents`) | Makes the agent active and focuses (or opens) its session. The key shows its live state. |
-| `preset` | `preset`: `approve` \| `reject` \| `interrupt` | Sends that CLI's keystrokes from `clis` to the active agent. Approve and reject only fire while the agent waits for approval. |
-| `send` | exactly one of `text` (one line, max 200 chars) or `keys` (1-8 key names) | Types the text and presses Enter, or sends the keys, to the active agent. |
-| `open_app` | `app` (application name) | Launches or focuses a macOS app. |
+| `agent` | `agent` (an id from `agents`) | Selects the session and switches to it (or starts one). The key shows its live status. |
+| `preset` | `preset`: `approve` \| `reject` \| `interrupt` | Sends that CLI's keystrokes from `clis` to the selected session. Approve and reject only fire while it waits for approval; interrupt only while it's working. |
+| `send` | exactly one of `text` (one line, max 200 chars) or `keys` (1-8 key names); optional `enter: false`, `confirm: true` | Types the text and presses Enter, or sends the keys, to the selected session. With `confirm`, the first press arms the key and a second press within 2.5 s sends. |
+| `run` | `command` (one line); optional `cwd`, `confirm` | Opens a new terminal window or tab (per `terminal` and `open_in`) in `cwd` (default: the selected session's folder, else home) and runs the command there, where you can see it. |
+| `open_app` | `app` (application name); optional `url` | Launches or focuses a macOS app, or opens `url` if it isn't installed. |
 | `open_url` | `url` (http or https only) | Opens the URL. |
 | `shortcut` | `shortcut` (name) | Runs a macOS Shortcuts shortcut. |
 | `empty` | none | Nothing. Slots missing from `keys` are empty. |
@@ -195,9 +288,13 @@ chords, or a single printable character.
 
 | Section | Fields |
 | --- | --- |
-| `theme` | `background`, `foreground`, `muted`: `#rrggbb` colours |
+| `theme` | `background`, `foreground`, `muted`: `#rrggbb` colours. `font`, `command_font`: `helvetica`, `avenir`, `avenir-condensed`, `sf-compact`, `menlo`, `georgia`, `charter`, `rockwell`, `clarendon`, `typewriter`. `app_style`: `classic`, `big`, `icon`, `logo`. `idle`: `shuffle`, `none`, `blink`, `look`, `yawn`, `tap`, `doze`, `wave`, `coffee`, `boba`. `working`: `shuffle`, `none`, `typing`, `thinking`, `reading`. `dance`, `done_dance`: `haidilao`, `classic`, `moonwalk`, `robot`, `disco`, `sprinkler`, `victory`, `random`. `dance_bpm`: 60-200. `costume`: `none`, `santa`, `chef`, `sunglasses`, `party`, `headphones`, `halo`, `crown`. |
 | `terminal` | where new sessions open: `terminal`, `iterm` or `ghostty` |
-| `agents.<id>` | `label` (max 16), `cli` (a key of `clis`), `color`, `mascot` (a crab: `crab`, `crab-alt`, `crab-stalk`, `crab-fists`, `crab-round`, `crab-hermit`, `crab-fiddler`, `crab-baby`, `crab-king`, `crab-sleepy`; or `codex`, `gemini`, `robot`), `badge` (max 2 chars), `cwd` |
+| `open_in` | `window` or `tab` (Terminal needs Accessibility for tabs) |
+| `launch` | `terminal` or `tmux` |
+| `desktop_sessions`, `editor_sessions` | also show Claude desktop app chats / VS Code and Cursor chat panels (default: `false` / `true`) |
+| `context_window` | context size for the strip's ring (default 200k, 1M once a session passes it) |
+| `agents.<id>` | `label` (max 16), `cli` (a key of `clis`), `color`, `mascot` (a crab: `crab`, `crab-alt`, `crab-stalk`, `crab-fists`, `crab-round`, `crab-hermit`, `crab-fiddler`, `crab-baby`, `crab-king`, `crab-sleepy`; or `codex`, `gemini`, `robot`), `costume`, `badge` (max 2 chars), `cwd` |
 | `clis.<name>` | `command` (bare command name), `approve`, `reject`, `interrupt` (key-name lists) |
 
 Agent ids are lowercase (`agent1`, `review-bot`). The file is validated on every load; an
@@ -210,7 +307,7 @@ The `icon` field takes one of:
 | Value | Source |
 | --- | --- |
 | `app:<App Name>` | The installed app's own icon, extracted once and cached in `~/.agentdeck/cache/apps`. `open_app` keys use this by default. |
-| `si:<slug>` | A [Simple Icons](https://simpleicons.org) brand mark, e.g. `si:github`. |
+| `si:<slug>` | A [Simple Icons](https://simpleicons.org) mark, e.g. `si:github`. |
 | `file:<path>` | Any PNG or SVG; `~` is expanded. |
 
 Local overrides, checked first (PNG or SVG):
@@ -220,9 +317,9 @@ Local overrides, checked first (PNG or SVG):
   asset: `app-<App Name>` for an app icon, a Simple Icons slug, or a mascot name such as
   `crab` or `codex`.
 
-`~/.agentdeck/brands` is for real brand art (Claude, OpenAI, Gemini, app logos). It stays on
-your machine: the repository ships only generic pixel mascots and never contains brand art
-(`brands/` is in `.gitignore`).
+`~/.agentdeck/brands` is for brand art you have the right to use. It stays on your machine:
+the repository ships only original pixel mascots and never contains brand art (`brands/` is in
+`.gitignore`).
 
 ## Permissions
 
@@ -233,8 +330,8 @@ Security first.
 | --- | --- | --- |
 | Input Monitoring | DeckBridge | Read the USB deck (HID). Asked again whenever the binary changes. |
 | Local Network | DeckBridge, Stream Deck | The app pairs with DeckBridge as a network dock. |
-| Automation | Stream Deck -> Terminal / iTerm | Focus an agent's window and send keystrokes. |
-| Accessibility | Stream Deck -> System Events | Type keys into Apple Terminal. |
+| Automation | Stream Deck -> Terminal / iTerm / Ghostty / System Events | Switch to a session's tab and send it keystrokes. |
+| Accessibility | Stream Deck -> System Events | Type keys into Apple Terminal, and open new Terminal tabs. |
 
 ## Troubleshooting
 
@@ -249,6 +346,15 @@ restart it (DeckBridge does this itself for a deck it has paired before).
 `~/.agentdeck/logs/deckbridge.log`. Only one DeckBridge may run: quit any copy started
 by hand.
 
+**The deck froze or went blank.** DeckBridge reconnects on its own: within seconds if the app
+dropped it, re-announcing itself after 8 s, and restarting the Stream Deck app after 45 s as
+a last resort. Look for `[recovery]` lines in the DeckBridge log. If it still doesn't come back,
+`launchctl kickstart -k gui/$UID/com.agentdeck.deckbridge`.
+
+**Keys show the Stream Deck app's images instead of crabs.** DeckBridge isn't reading
+AgentDeck's images: it must run with `DECKBRIDGE_NATIVE_KEY_DIR=~/.agentdeck/native` (the
+LaunchAgent sets it). A copy started by hand without it shows only the app's images.
+
 **"Operation not permitted".** A TCC denial. Find the process in the message, then grant the
 matching permission from the table above (Automation and Accessibility are per app pair). If
 the checkout lives in `~/Downloads`, `~/Documents` or `~/Desktop`, macOS also asks before the
@@ -256,8 +362,8 @@ Stream Deck app may read it; moving the checkout elsewhere avoids that. A binary
 downloaded rather than built may also be quarantined: `install.sh` removes the quarantine
 flag from its DeckBridge copy.
 
-**The AgentDeck action is missing in the Stream Deck app.** The app only loads new plugins at
-startup: quit it completely and reopen it. With `--dev`, check that
+**The AgentDeck actions are missing in the Stream Deck app.** The app only loads new plugins
+at startup: quit it completely and reopen it. With `--dev`, check that
 `~/Library/Application Support/com.elgato.StreamDeck/Plugins/com.agentdeck.sdPlugin` links to
 the checkout. Import the profile after the plugin is installed, or its keys show as missing
 actions.
@@ -269,10 +375,15 @@ actions.
 widget with `~/.agentdeck/strip/side-01.bmp` to `side-03.bmp`. `install.sh` sets this once
 the deck has been paired (run it again after first pairing).
 
+**Presses feel slow.** On a heavily loaded Mac everything is slower; Activity Monitor's CPU
+tab shows what's busy. The first press after a long pause can also be slower while macOS wakes
+the apps involved.
+
 ## Privacy
 
 AgentDeck itself sends nothing anywhere: no analytics, no update checks, no network calls.
-Rendering, hooks and the MCP server are local.
+Rendering, hooks and the MCP server are local. Commands only run where you can see them: a
+Run Command key opens a visible terminal, and Send Command types into a session you chose.
 
 DeckBridge has a daily usage ping and an update check. The installer turns both off: the
 LaunchAgent sets `DO_NOT_TRACK=1` and passes `--no-daily-ping`, and DeckBridge's
@@ -281,12 +392,13 @@ LaunchAgent sets `DO_NOT_TRACK=1` and passes `--no-daily-ping`, and DeckBridge's
 ## Credits
 
 - [DeckBridge](https://github.com/lukasMega/DeckBridge) by lukasMega (MIT): the USB-to-Elgato
-  bridge this project depends on. AgentDeck uses a local fork with AKP153E rev. 2 additions.
-- [Simple Icons](https://simpleicons.org) (CC0) for brand marks, rendered with
-  [resvg](https://github.com/RazrFalcon/resvg).
+  bridge this project depends on. AgentDeck bundles a fork with AKP153E rev. 2 additions.
+- [Simple Icons](https://simpleicons.org) (CC0) for marks used on app and website keys, rendered
+  with [resvg](https://github.com/RazrFalcon/resvg).
 - Elgato Stream Deck SDK (`@elgato/streamdeck`, `@elgato/cli`).
 
-AgentDeck is not affiliated with Elgato, AJAZZ, Anthropic, OpenAI or Google.
+AgentDeck is not affiliated with Elgato, AJAZZ, Anthropic, OpenAI or Google. Product names
+are used only to say what AgentDeck works with.
 
 ## License
 
