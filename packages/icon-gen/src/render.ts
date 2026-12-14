@@ -347,7 +347,8 @@ function agentKey(deck: DeckConfig, state: DeckState, id: string, title: 'static
   const head = title === 'static' ? text(shown, 72, TITLE.base, TITLE.size, bound ? fg : muted, { weight: 'bold' }) : '';
   const word = bound ? AGENT_WORD[st] : '+ NEW';
   const color = bound ? (st === 'idle' ? LABEL : STATUS_COLOR[st]) : muted;
-  const dim = bound ? '' : ' opacity="0.4"';
+  // Crabs with no session are dimmed, except while a dance (or `agentdeck dance` demo) plays.
+  const dim = bound || isDancing(state, id) ? '' : ' opacity="0.4"';
   const motion = playing ? motionOf(deck, state, id) : null;
   costumeFor = deck.agents[id]!.costume ?? deck.theme.costume;
   return `${head}<g${dim}>${mascot(agent, st, 26, 46, 92, 56, motion ? { motion, frame: frameNow } : null)}</g>
