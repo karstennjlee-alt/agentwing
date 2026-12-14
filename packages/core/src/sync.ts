@@ -246,8 +246,14 @@ function followFront(s: DeckState, tty: string | null = frontTty()): void {
     const session = tmuxClients().get(tty); // a tab showing a tmux session
     if (session) hit = bindings.find(([, b]) => b.tmuxSession === session)?.[0];
   }
-  if (hit && s.active !== hit) s.active = hit;
+  if (hit && s.active !== hit && !justPicked(s, hit)) s.active = hit;
 }
+
+/** While a pressed agent key's window comes forward, other windows pass through the front
+ *  for a moment: following them would flick the selection away and back. */
+export const PICK_GRACE_MS = 2000;
+const justPicked = (s: DeckState, hit: string): boolean =>
+  !!s.picked && s.picked.agent !== hit && Date.now() - s.picked.at < PICK_GRACE_MS;
 
 /** VS Code / Cursor in front: the agent in the focused window's active terminal (or its one
  *  Claude Code chat), as the companion extension reports them. */
@@ -256,7 +262,7 @@ function followEditor(s: DeckState): void {
   if (bindings.length === 0) return;
   const pid = editorFrontPid(frontApp(), bindings.map(([, b]) => b));
   const hit = pid === null ? undefined : bindings.find(([, b]) => b.pid === pid)?.[0];
-  if (hit && s.active !== hit) s.active = hit;
+  if (hit && s.active !== hit && !justPicked(s, hit)) s.active = hit;
 }
 
 /** Apps named by open_app keys that have a process running from their bundle. */

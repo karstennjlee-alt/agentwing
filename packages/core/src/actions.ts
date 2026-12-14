@@ -53,6 +53,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
   if (known && alive(known.pid)) {
     updateState((s) => {
       s.active = id;
+      s.picked = { agent: id, at: Date.now() };
     });
     const shown = focus(bindingToSession(known));
     sync(deck);
@@ -62,6 +63,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
   if (bound) {
     updateState((s) => {
       s.active = id;
+      s.picked = { agent: id, at: Date.now() };
     });
     if (!focus(bindingToSession(bound)) && bound.tmuxSession) {
       // A detached tmux session: show it in a new tab.
@@ -83,6 +85,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
   openNew(deck.terminal, id, line, deck.open_in);
   updateState((s) => {
     s.active = id;
+    s.picked = { agent: id, at: Date.now() };
     s.pending = { agent: id, at: Date.now() };
   });
   return `${id}: launched ${command}`;
@@ -124,8 +127,12 @@ export function press(deck: DeckConfig, slot: number): string {
       case 'preset': {
         const { id, session } = activeSession(deck);
         const cli = deck.clis[session.cli] ?? deck.clis[deck.agents[id]!.cli]!;
-        const waiting = agentState(readState(), id) === 'needs_approval';
+        const now = agentState(readState(), id);
+        const waiting = now === 'needs_approval';
         if (key.preset !== 'interrupt' && !waiting) throw new PressError(`${id} is not waiting for approval`);
+        // Stop only while there is something to stop: Esc to an idle Claude does nothing, and
+        // two in a row open its rewind menu (a second Stop press used to do exactly that).
+        if (key.preset === 'interrupt' && now !== 'thinking' && !waiting) return `${id}: nothing to stop`;
         sendKeys(session, cli[key.preset]);
         setAgentState(id, key.preset === 'approve' ? 'thinking' : 'idle');
         return `${id}: ${key.preset}`;

@@ -270,24 +270,26 @@ on run argv
     set target to missing value
     set how to "tty"
     set hasTty to true
-    repeat with i in ids
-      set term to terminal id (contents of i)
-      set tt to ""
+    -- Every tty in one Apple Event (one per terminal made switching slow with many tabs).
+    set ttys to {}
+    if n > 0 then
       try
-        set tt to tty of term
+        set ttys to tty of every terminal
       on error
-        -- A terminal that closed meanwhile is skipped; otherwise this is Ghostty before
-        -- 1.4, which has no tty property.
-        if exists term then
-          set hasTty to false
+        -- Ghostty before 1.4 has no tty property.
+        set hasTty to false
+      end try
+    end if
+    if hasTty and (count of ttys) is n then
+      repeat with k from 1 to n
+        if item k of ttys is t then
+          try
+            set target to terminal id (item k of ids)
+          end try
           exit repeat
         end if
-      end try
-      if tt is not "" and tt is t then
-        set target to term
-        exit repeat
-      end if
-    end repeat
+      end repeat
+    end if
     ${act}
   end tell
 end run`;

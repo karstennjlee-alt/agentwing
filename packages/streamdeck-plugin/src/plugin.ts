@@ -14,7 +14,7 @@ import streamDeck, {
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, appendFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = process.env.AGENTDECK_HOME ?? join(homedir(), '.agentdeck');
@@ -296,23 +296,56 @@ function watchFrontTab(): void {
 }
 watchFrontTab();
 
-// App keys' green dots: watch which apps are running twice a second (one cheap ps) and
-// re-render only when that set changes, instead of waiting for the 3 s session sync.
+// One cheap ps twice a second drives two things instead of waiting for the 3 s session sync:
+// app keys' green dots (re-render only when the running set changes), and agent keys —
+// a bound session exiting, or a new agent CLI starting, syncs right away.
 let appsSeen = '';
+let cliSeen = '';
 let appsBusy = false;
+const CLI_NAMES = /^(?:claude|codex|gemini)$/;
+const boundPids = (): number[] => {
+  try {
+    const st = JSON.parse(readFileSync(join(ROOT, 'state.json'), 'utf8')) as { bindings?: Record<string, { pid?: number }> };
+    return Object.values(st.bindings ?? {}).flatMap((b) => (typeof b.pid === 'number' ? [b.pid] : []));
+  } catch {
+    return [];
+  }
+};
 setInterval(() => {
   if (appsBusy || !existsSync(CLI)) return;
   appsBusy = true;
-  execFile('/bin/ps', ['-axo', 'comm='], { maxBuffer: 16 << 20 }, (err, out) => {
-    const apps = err ? appsSeen : [...new Set(out.match(/[^/\n]+\.app(?=\/Contents\/MacOS\/)/g) ?? [])].sort().join('\n');
-    if (apps === appsSeen) {
+  execFile('/bin/ps', ['-axo', 'pid=,comm='], { maxBuffer: 16 << 20 }, (err, out) => {
+    if (err) {
       appsBusy = false;
       return;
     }
+    const apps = [...new Set(out.match(/[^/\n]+\.app(?=\/Contents\/MacOS\/)/g) ?? [])].sort().join('\n');
+    const pids = new Set<number>();
+    const clis: number[] = [];
+    for (const line of out.split('\n')) {
+      const m = /^\s*(\d+)\s+(.*)$/.exec(line);
+      if (!m) continue;
+      const pid = Number(m[1]);
+      pids.add(pid);
+      // Native Claude installs run as …/claude/versions/<version>.
+      if (CLI_NAMES.test(basename(m[2]!)) || /\/claude\/versions\/[^/]+$/.test(m[2]!)) clis.push(pid);
+    }
+    const cli = clis.sort((a, b) => a - b).join(',');
+    const gone = boundPids().some((pid) => !pids.has(pid));
+    const sessionsMoved = cli !== cliSeen || gone;
+    cliSeen = cli;
+    const appsMoved = apps !== appsSeen;
     appsSeen = apps;
-    execFile(CLI, ['running'], { timeout: 10_000 }, () => {
-      appsBusy = false;
-    });
+    const jobs = [...(appsMoved ? [['running']] : []), ...(sessionsMoved ? [['sync']] : [])];
+    const next = (): void => {
+      const args = jobs.shift();
+      if (!args) {
+        appsBusy = false;
+        return;
+      }
+      execFile(CLI, args, { timeout: 10_000 }, next);
+    };
+    next();
   });
 }, 500);
 
