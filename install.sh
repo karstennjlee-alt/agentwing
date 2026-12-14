@@ -212,13 +212,28 @@ done
 
 # ---------------------------------------------------------------- ~/.agentdeck
 step "Setting up ~/.agentdeck and the agentdeck command"
+FRESH_DECK=0
 if [[ -f "$AGENTDECK_HOME/deck.yaml" ]]; then
   ok "keeping your $AGENTDECK_HOME/deck.yaml"
 else
+  FRESH_DECK=1
   info "deck.yaml: a fresh copy of $REPO/deck.yaml"
 fi
 # init never overwrites deck.yaml; it (re)writes the shim and renders every key image.
 run "$NODE" "$CLI" init
+
+# New sessions open in the terminal this Mac uses: Ghostty 1.4+ (scriptable by tab), else
+# iTerm, else Terminal. Only for a fresh deck.yaml; change it later in Deck settings.
+if ((FRESH_DECK)); then
+  TERM_APP=terminal
+  for app in /Applications/Ghostty.app "$HOME/Applications/Ghostty.app"; do
+    v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)
+    if [[ -n "$v" ]] && [[ "$(printf '%s\n1.4.0\n' "$v" | sort -V | head -1)" == "1.4.0" ]]; then TERM_APP=ghostty; break; fi
+  done
+  if [[ "$TERM_APP" == terminal ]] && [[ -d /Applications/iTerm.app || -d "$HOME/Applications/iTerm.app" ]]; then TERM_APP=iterm; fi
+  run "$NODE" "$CLI" set terminal "$TERM_APP"
+  ok "new sessions open in: $TERM_APP"
+fi
 info "Command: $SHIM (add $AGENTDECK_HOME/bin to PATH to type just 'agentdeck')."
 
 # ---------------------------------------------------------------- Stream Deck plugin
