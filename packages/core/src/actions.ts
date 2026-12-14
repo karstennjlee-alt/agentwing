@@ -7,7 +7,7 @@ import { expandHome, paths } from './paths';
 import { focus, RouteError, sendKeys, sendText } from './route';
 import type { Session } from './sessions';
 import { agentState, readState, setAgentState, updateState } from './state';
-import { bindingToSession, sync } from './sync';
+import { bindingToSession, markSeen, sync } from './sync';
 import { openNew } from './terminal';
 import { attachCommand, sq, tmuxBin } from './tmux';
 
@@ -54,6 +54,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
     updateState((s) => {
       s.active = id;
       s.picked = { agent: id, at: Date.now() };
+      markSeen(s, id);
     });
     const shown = focus(bindingToSession(known));
     sync(deck);
@@ -64,6 +65,7 @@ export function selectAgent(deck: DeckConfig, id: string): string {
     updateState((s) => {
       s.active = id;
       s.picked = { agent: id, at: Date.now() };
+      markSeen(s, id);
     });
     if (!focus(bindingToSession(bound)) && bound.tmuxSession) {
       // A detached tmux session: show it in a new tab.

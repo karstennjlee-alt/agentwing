@@ -246,7 +246,15 @@ function followFront(s: DeckState, tty: string | null = frontTty()): void {
     const session = tmuxClients().get(tty); // a tab showing a tmux session
     if (session) hit = bindings.find(([, b]) => b.tmuxSession === session)?.[0];
   }
-  if (hit && s.active !== hit && !justPicked(s, hit)) s.active = hit;
+  if (hit && s.active !== hit && !justPicked(s, hit)) {
+    s.active = hit;
+    markSeen(s, hit);
+  }
+}
+
+/** "Done" means finished while you weren't looking: once you switch to it, it's idle. */
+export function markSeen(s: DeckState, id: string): void {
+  if (s.agents[id]?.state === 'done') s.agents[id] = { state: 'idle', at: new Date().toISOString() };
 }
 
 /** While a pressed agent key's window comes forward, other windows pass through the front
@@ -262,7 +270,10 @@ function followEditor(s: DeckState): void {
   if (bindings.length === 0) return;
   const pid = editorFrontPid(frontApp(), bindings.map(([, b]) => b));
   const hit = pid === null ? undefined : bindings.find(([, b]) => b.pid === pid)?.[0];
-  if (hit && s.active !== hit && !justPicked(s, hit)) s.active = hit;
+  if (hit && s.active !== hit && !justPicked(s, hit)) {
+    s.active = hit;
+    markSeen(s, hit);
+  }
 }
 
 /** Apps named by open_app keys that have a process running from their bundle. */

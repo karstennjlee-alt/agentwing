@@ -6,6 +6,8 @@ import type { DeckConfig } from './config';
 import { agentAncestor } from './sessions';
 import { readState, setAgentState, updateState, type AgentState } from './state';
 import { sync } from './sync';
+import { appendFileSync } from 'node:fs';
+import { paths } from './paths';
 
 export interface HookPayload {
   hook_event_name?: string;
@@ -50,6 +52,12 @@ export function hookAgent(deck: DeckConfig, cliPid = agentAncestor()): string | 
 
 /** Returns the agent whose state changed, or null (not shown on the deck / no change). */
 export function handleHook(deck: DeckConfig, event: string, payload: HookPayload, agent = hookAgent(deck)): string | null {
+  // One line per hook in events.log: shows when a CLI's events arrive late or not at all.
+  try {
+    appendFileSync(paths.log, `${new Date().toISOString()} hook ${event} ${agent ?? '-'}\n`);
+  } catch {
+    /* logging is best effort */
+  }
   if (!agent || !deck.agents[agent]) return null;
   const transcript = payload.transcript_path;
   if (transcript?.endsWith('.jsonl')) {
