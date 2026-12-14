@@ -26,6 +26,10 @@ import { IDLE } from './idle';
 import { WORKING } from './working';
 import { COSTUMES, HATS } from './costumes';
 
+/** Press feedback: key scale per frame at PRESS_FPS (shrink, then pop back and hold). */
+const PRESS_SCALES = [0.9, 0.84, 0.84, 0.92, 1, 1];
+const PRESS_FPS = 20;
+
 export const KEY_SIZE = 144;
 /** The AKP153E's own key size: the native files DeckBridge shows 1:1. */
 export const NATIVE_SIZE = 95;
@@ -746,13 +750,23 @@ export function renderAll(deck: DeckConfig, state: DeckState): number {
     // Animated keys also get frames in native/anim; the plugin flips through them.
     const key = keyAt(deck, slot);
     if (state.flash?.slot === slot && Date.now() < state.flash.until) {
-      // Just pressed: one frame with a bright ring, shown until the flash ends.
-      const ring = `<rect x="4" y="4" width="136" height="136" rx="22" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-width="6"/></svg>`;
-      const svg = keySvg(deck, state, slot, NATIVE_SIZE).replace(/<\/svg>$/, ring);
-      const bmp = rgbaToBmp(rasterize(svg).pixels, NATIVE_SIZE, NATIVE_SIZE);
-      writeIfChanged(frameFile(slot, 0), bmp);
-      live.add(frameFile(slot, 0));
-      anim[pad2(slot)] = { frames: [frameFile(slot, 0)], fps: 1, until: state.flash.until, sig: sigOf([bmp]) };
+      // Just pressed: the key shrinks and pops back, like the Stream Deck app's own press.
+      const base = keySvg(deck, state, slot, NATIVE_SIZE);
+      const [, vw = '144', vh = '144'] = /viewBox="0 0 (\d+) (\d+)"/.exec(base) ?? [];
+      const bufs = PRESS_SCALES.map((k, f) => {
+        const t = `translate(${(Number(vw) * (1 - k)) / 2} ${(Number(vh) * (1 - k)) / 2}) scale(${k})`;
+        const svg = base.replace(/^(<svg[^>]*>)/, `$1<rect width="${vw}" height="${vh}" fill="#000"/><g transform="${t}">`).replace(/<\/svg>$/, '</g></svg>');
+        const bmp = rgbaToBmp(rasterize(svg).pixels, NATIVE_SIZE, NATIVE_SIZE);
+        writeIfChanged(frameFile(slot, f), bmp);
+        live.add(frameFile(slot, f));
+        return bmp;
+      });
+      anim[pad2(slot)] = {
+        frames: PRESS_SCALES.map((_, f) => frameFile(slot, f)),
+        fps: PRESS_FPS,
+        until: state.flash.until,
+        sig: sigOf(bufs),
+      };
       continue;
     }
     if (key.type !== 'agent') continue;

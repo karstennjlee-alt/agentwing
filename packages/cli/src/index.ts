@@ -59,7 +59,7 @@ import { doctor, stableNode } from './doctor';
 const self = realpathSync(fileURLToPath(import.meta.url));
 const repoRoot = resolve(dirname(self), '../../..');
 
-const FLASH_MS = 450;
+const FLASH_MS = 300;
 
 function render(): number {
   const deck = loadDeck();
@@ -119,10 +119,13 @@ function main(argv: string[]): number {
         const slot = Number(args[0]);
         if (!Number.isInteger(slot) || slot < 1 || slot > 15) throw new PressError(`usage: agentdeck ${cmd} <1-15>`);
         const deck = loadDeck();
+        // The key squishes as soon as it's pressed (drawn before the action runs, which
+        // can take a moment, e.g. opening an app).
+        if (keyAt(deck, slot).type !== 'empty') {
+          updateState((st) => void (st.flash = { slot, until: Date.now() + FLASH_MS }));
+          render();
+        }
         const result = (cmd === 'hold' ? hold : press)(deck, slot);
-        // A short ring on the key says "done" (agent keys show it by becoming active).
-        const kind = keyAt(deck, slot).type;
-        if (kind !== 'agent' && kind !== 'empty') updateState((st) => void (st.flash = { slot, until: Date.now() + FLASH_MS }));
         render();
         console.log(result);
         return 0;
