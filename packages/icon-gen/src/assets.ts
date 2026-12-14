@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expandHome, paths } from '@agentdeck/core';
 
-const APP_DIRS = ['/Applications', '/System/Applications', '/System/Applications/Utilities', `${process.env.HOME}/Applications`];
+// Finder and a few other system apps live in CoreServices, not in an Applications folder.
+const APP_DIRS = ['/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities', '/System/Library/CoreServices', '/System/Library/CoreServices/Applications', `${process.env.HOME}/Applications`];
 
 // Draws the app's Finder icon into a fixed-size bitmap and writes a PNG. AppKit picks the
 // right representation, so this works for .icns and Assets.car apps alike.
@@ -24,12 +25,26 @@ function run(argv) {
   rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically(out, true);
 }`;
 
+const found = new Map<string, string | null>();
+
 export function findApp(name: string): string | null {
   for (const dir of APP_DIRS) {
     const p = join(dir, `${name}.app`);
     if (existsSync(p)) return p;
   }
-  return null;
+  // Anywhere else (an app in a subfolder, like /Applications/Adobe …/X.app): ask Spotlight once.
+  if (found.has(name)) return found.get(name)!;
+  let hit: string | null = null;
+  if (/^[\w .&+()-]+$/.test(name)) {
+    try {
+      const out = execFileSync('/usr/bin/mdfind', [`kMDItemContentType == 'com.apple.application-bundle' && kMDItemFSName == '${name}.app'c`], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      hit = out.split('\n').find((p) => p.startsWith('/') && !p.includes('/Library/Caches/') && existsSync(p)) ?? null;
+    } catch {
+      hit = null;
+    }
+  }
+  found.set(name, hit);
+  return hit;
 }
 
 const dataUri = (file: string): string =>
