@@ -323,20 +323,28 @@ function preview(name: string, value: string): string[] | null {
 }
 
 // Watch the render dir. Writers rename finished files into place, so one event per
-// update; a short debounce folds bursts (a full re-render touches all 15 files).
+// update; a short debounce folds bursts (a full re-render touches all 15 files), and
+// repaints are at least REPAINT_GAP_MS apart: every image goes to the Stream Deck app,
+// which waits on each one, and a flood of them can stall its connection to the deck.
+const REPAINT_GAP_MS = 250;
 mkdirSync(RENDER_DIR, { recursive: true });
 let pending = new Set<number>();
 let timer: NodeJS.Timeout | null = null;
+let lastRepaint = 0;
 watch(RENDER_DIR, (_event, name) => {
   const m = name ? /^key-(\d{2})\.png$/.exec(name.toString()) : null;
   if (m) pending.add(Number(m[1]));
   else pending = new Set(Array.from({ length: 15 }, (_, i) => i + 1));
-  timer ??= setTimeout(() => {
-    const due = pending;
-    pending = new Set();
-    timer = null;
-    void repaint(due);
-  }, 30);
+  timer ??= setTimeout(
+    () => {
+      const due = pending;
+      pending = new Set();
+      timer = null;
+      lastRepaint = Date.now();
+      void repaint(due);
+    },
+    Math.max(30, REPAINT_GAP_MS - (Date.now() - lastRepaint)),
+  );
 });
 
 // Agent CLIs started or closed in any terminal show up on (or leave) the agent keys:
