@@ -3,7 +3,7 @@
 // squatting (arms removed), plus its own way of holding each arm pose. Arm pixels that reach
 // outside the 13×8 sprite, and anything the crab wears or holds (a fedora, shades, a party
 // hat, an antenna, a disco ball, water, confetti), come back as props drawn with the sprite.
-import type { Sprite } from './sprites';
+import { BABY, CRAB_PARTS, FIDDLER, flip, HERMIT_CLAW, KING, type Px, SLEEPY, type Sprite } from './sprites';
 
 /** Extra pixels drawn with the sprite, in sprite-pixel units relative to the sprite's top-left
  *  (may extend up to 3 px outside the 13×8 box on any side). `rows` use single chars mapped by
@@ -63,8 +63,13 @@ interface Kit {
   tip: Tip;
   /** Top row of the head and its first/last column (standing). */
   head: { row: number; x0: number; x1: number };
-  /** Top eye row and how many rows the eyes take (standing). */
-  eyes: { row: number; h: number };
+  /** Top eye row and how many rows the eyes take (standing), and the left eye's column when
+   *  it isn't 4 (the shades are fitted to it). */
+  eyes: { row: number; h: number; x?: number };
+  /** One-armed crabs (the hermit, whose shell is on its left): no left arm at all. */
+  noLeft?: boolean;
+  /** A right arm unlike the left (the fiddler's big claw), drawn mirrored like the left's. */
+  right?: { arms: Partial<Record<Arm, readonly Cell[]>>; tip: Tip; shoulder?: Cell };
 }
 
 const WIDE_LEGS: Record<Legs, string> = {
@@ -254,7 +259,89 @@ const KITS: Record<string, Kit> = {
     head: { row: 1, x0: 4, x1: 8 },
     eyes: { row: 3, h: 2 },
   },
+  ...newCrabKits(),
 };
+
+/** Kits for the crabs built from parts (sprites.ts CRAB_PARTS): the same torsos and claws
+ *  their sprites and Haidilao poses use. */
+function newCrabKits(): Record<string, Kit> {
+  const P = CRAB_PARTS;
+  // Claws given in absolute pixels on the right side, as a left arm to be mirrored.
+  const asLeft = (cells: readonly Px[]): Cell[] => flip(cells);
+  const big = FIDDLER.big;
+  const lift = (cells: readonly Cell[], by: number): Cell[] => cells.map(([x, y]) => [x, y - by] as const);
+  return {
+    'crab-hermit': {
+      ...P['crab-hermit']!,
+      legs: NARROW_LEGS,
+      arms: {
+        out: asLeft(HERMIT_CLAW.out),
+        up: asLeft(HERMIT_CLAW.up),
+        low: asLeft([[11, 5], [12, 6], [12, 7]]),
+        hip: asLeft([[12, 4], [12, 5], [11, 6]]),
+        head: asLeft([[12, 1], [12, 0], [11, -1], [10, -1]]),
+      },
+      shoulder: [0, 4],
+      tip: 'nip',
+      head: { row: 1, x0: 7, x1: 11 },
+      eyes: { row: 2, h: 2, x: 7 },
+      noLeft: true,
+    },
+    'crab-fiddler': {
+      ...P['crab-fiddler']!,
+      legs: { stand: '..X.X.X.X....', squat: '.X.X...X.X...', walkA: '...XX.X.X....', walkB: '..X.X.XX.....', tiptoe: '....X.X......' },
+      arms: {
+        out: FIDDLER.small.out,
+        up: FIDDLER.small.up,
+        low: FIDDLER.small.low,
+        hip: [[1, 5], [0, 5]],
+        head: FIDDLER.small.head,
+      },
+      right: {
+        arms: {
+          out: asLeft(big.up),
+          up: lift(asLeft(big.up), 1),
+          low: asLeft(big.low),
+          hip: asLeft(big.low),
+          head: asLeft([[9, 3], [9, 2], [9, 1], [9, 0], [8, -1], [7, -1], [6, -1], [5, -1], [9, -1]]),
+        },
+        tip: 'fist',
+        shoulder: [3, 4],
+      },
+      shoulder: [1, 4],
+      tip: 'nip',
+      head: { row: 1, x0: 3, x1: 7 },
+      eyes: { row: 2, h: 2, x: 3 },
+    },
+    'crab-baby': {
+      ...P['crab-baby']!,
+      legs: NARROW_LEGS,
+      arms: { out: BABY.out, up: BABY.up, low: BABY.low, hip: [[2, 5], [1, 5], [1, 6]], head: BABY.head },
+      shoulder: [2, 4],
+      tip: 'pincer',
+      head: { row: 3, x0: 4, x1: 8 },
+      eyes: { row: 4, h: 2 },
+    },
+    'crab-king': {
+      ...P['crab-king']!,
+      legs: { stand: 'X...........X', squat: 'X...X...X...X', walkA: '.X..........X', walkB: 'X..........X.', tiptoe: '.....X.X.....' },
+      arms: { out: KING.out, up: lift(KING.out, 2), low: KING.low, hip: [[2, 2], [1, 3]], head: [[2, 1], [2, 0], [3, -1], [4, -1]] },
+      shoulder: [2, 2],
+      tip: 'pincer',
+      head: { row: 0, x0: 3, x1: 9 },
+      eyes: { row: 2, h: 2 },
+    },
+    'crab-sleepy': {
+      ...P['crab-sleepy']!,
+      legs: { stand: '..X.X.X.X.X..', squat: '.X..X...X..X.', walkA: '...XX.X.X.X..', walkB: '..X.X.X.XX...', tiptoe: '.....X.X.....' },
+      arms: { out: SLEEPY.out, up: SLEEPY.up, low: SLEEPY.low, hip: [[1, 5], [0, 6]], head: SLEEPY.head },
+      shoulder: [1, 5],
+      tip: 'hook',
+      head: { row: 1, x0: 3, x1: 9 },
+      eyes: { row: 2, h: 1 },
+    },
+  };
+}
 
 /** The claw at the end of a generic arm whose last segment ran from `prev` to `end`. */
 function tipCells(tip: Tip, prev: Cell, end: Cell): Cell[] {
@@ -363,8 +450,9 @@ function build(kit: Kit, pose: Pose): { sprite: Sprite; body: Prop | null } {
     } else if (x >= -LIMIT && x < W + LIMIT && y >= -LIMIT && y < H + LIMIT) outside.push([x, y]);
   };
   const dy = sq ? 1 : 0;
-  for (const [x, y] of armCells(kit, pose.l ?? 'out')) plot(x, y + dy);
-  for (const [x, y] of armCells(kit, pose.r ?? 'out')) plot(W - 1 - x, y + dy);
+  if (!kit.noLeft) for (const [x, y] of armCells(kit, pose.l ?? 'out')) plot(x, y + dy);
+  const right = kit.right ? { ...kit, arms: kit.right.arms, tip: kit.right.tip, shoulder: kit.right.shoulder ?? kit.shoulder } : kit;
+  for (const [x, y] of armCells(right, pose.r ?? 'out')) plot(W - 1 - x, y + dy);
   return { sprite: rows.map((r) => r.join('')), body: outside.length ? cellsProp(outside, 'B', { B: 'body' }) : null };
 }
 
@@ -409,7 +497,7 @@ function shades(kit: Kit, sq: boolean, drop = 0, glint = true): Prop {
   // The shine sits in each lens's outer corner, soft blue: a white pixel mid-lens read as a
   // pupil (an eye with a white centre) rather than as a reflection.
   if (glint) rows[0] = 'WGGGWGG';
-  return { rows, palette: { G: INK, W: '#9FD8FF' }, x: 3, y: row };
+  return { rows, palette: { G: INK, W: '#9FD8FF' }, x: (kit.eyes.x ?? 4) - 1, y: row };
 }
 
 /** A striped party hat with a pom-pom. */
@@ -619,7 +707,12 @@ const SPRINKLER: Step[] = (() => {
         dx,
         dy: i >= 6 ? -0.5 : 0,
         beat: i === 0 ? 'pop' : beatOf(i),
-        fx: (kit: Kit, f: number) => (i >= 6 ? [] : spray(kit.shoulder[0] - n, kit.shoulder[1], f, side === 'r')),
+        // (a one-armed crab has no left arm to spray from)
+        fx: (kit: Kit, f: number) => {
+          if (i >= 6 || (kit.noLeft && side === 'l')) return [];
+          const [sx, sy] = side === 'r' && kit.right?.shoulder ? kit.right.shoulder : kit.shoulder;
+          return spray(sx - n, sy, f, side === 'r');
+        },
       });
     });
   }

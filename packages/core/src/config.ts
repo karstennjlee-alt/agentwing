@@ -31,8 +31,23 @@ export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze',
 export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'halo', 'crown'] as const;
 export const APP_STYLES = ['classic', 'big', 'icon', 'logo'] as const;
 export const TERMINALS = ['terminal', 'iterm', 'ghostty'] as const;
-/** Mascot sprites; Claude sessions always show one of the crab-* ones. */
-export const MASCOT_NAMES = ['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round', 'codex', 'gemini', 'robot'] as const;
+/** The crab designs, in the order new agents are given them; Claude sessions always show one. */
+export const CRAB_MASCOTS = ['crab', 'crab-alt', 'crab-stalk', 'crab-fists', 'crab-round', 'crab-hermit', 'crab-fiddler', 'crab-baby', 'crab-king', 'crab-sleepy'] as const;
+/** Display names for the crab designs (settings panels, help). */
+export const CRAB_LABELS: Record<(typeof CRAB_MASCOTS)[number], string> = {
+  crab: 'Classic crab',
+  'crab-alt': 'Claws-up crab',
+  'crab-stalk': 'Stalk-eyed crab',
+  'crab-fists': 'Boxer crab',
+  'crab-round': 'Round crab',
+  'crab-hermit': 'Hermit crab',
+  'crab-fiddler': 'Fiddler crab',
+  'crab-baby': 'Baby crab',
+  'crab-king': 'King crab',
+  'crab-sleepy': 'Sleepy crab',
+};
+/** Mascot sprites: the crabs, plus the sprites other CLIs' sessions show. */
+export const MASCOT_NAMES = [...CRAB_MASCOTS, 'codex', 'gemini', 'robot'] as const;
 export const OPEN_IN = ['window', 'tab'] as const;
 
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/, 'agent ids are lowercase, e.g. agent1');

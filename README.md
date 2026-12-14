@@ -197,7 +197,7 @@ chords, or a single printable character.
 | --- | --- |
 | `theme` | `background`, `foreground`, `muted`: `#rrggbb` colours |
 | `terminal` | where new sessions open: `terminal`, `iterm` or `ghostty` |
-| `agents.<id>` | `label` (max 16), `cli` (a key of `clis`), `color`, `mascot` (`crab`, `crab-alt`, `codex`, `gemini`, `robot`), `badge` (max 2 chars), `cwd` |
+| `agents.<id>` | `label` (max 16), `cli` (a key of `clis`), `color`, `mascot` (a crab: `crab`, `crab-alt`, `crab-stalk`, `crab-fists`, `crab-round`, `crab-hermit`, `crab-fiddler`, `crab-baby`, `crab-king`, `crab-sleepy`; or `codex`, `gemini`, `robot`), `badge` (max 2 chars), `cwd` |
 | `clis.<name>` | `command` (bare command name), `approve`, `reject`, `interrupt` (key-name lists) |
 
 Agent ids are lowercase (`agent1`, `review-bot`). The file is validated on every load; an

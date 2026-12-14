@@ -3,7 +3,7 @@
 // business now and then (a blink, a glance, a yawn, a wave, a sip of coffee, a nap).
 // Frames are built from the mascot's own sprite by moving its eyes and claws, so every crab
 // keeps its shape; extra bits (z's, a mug, motion marks) are props drawn on top.
-import { SPRITES, type Sprite } from './sprites';
+import { BABY, CRAB_PARTS, FIDDLER, flip, HERMIT_CLAW, KING, paint, SLEEPY, SPRITES, type Sprite } from './sprites';
 
 /** Extra pixels drawn with the sprite, in sprite-pixel units relative to the sprite's top-left
  *  (may extend up to 3 px outside the 13×8 box on any side). `rows` use single chars mapped by
@@ -188,7 +188,22 @@ const RAISED: Record<string, [Sprite, Sprite]> = {
       '.............',
     ],
   ],
+  ...newCrabRaised(),
 };
+
+/** The crabs built from parts wave their right claw (the hermit its only one, the fiddler
+ *  its big one, opening and shutting). */
+function newCrabRaised(): Record<string, [Sprite, Sprite]> {
+  const P = CRAB_PARTS;
+  const F = FIDDLER;
+  return {
+    'crab-hermit': [paint(P['crab-hermit']!.stand, HERMIT_CLAW.up), paint(P['crab-hermit']!.stand, [[12, 1], [12, 0], [10, 0]])],
+    'crab-fiddler': [paint(P['crab-fiddler']!.stand, F.big.up, F.small.out), paint(P['crab-fiddler']!.stand, F.big.open, F.small.out)],
+    'crab-baby': [paint(P['crab-baby']!.stand, BABY.out, flip(BABY.up)), paint(P['crab-baby']!.stand, BABY.out, flip([[2, 4], [2, 3], [1, 2], [0, 1], [2, 1]]))],
+    'crab-king': [paint(P['crab-king']!.stand, KING.out, flip(KING.up)), paint(P['crab-king']!.stand, KING.out, flip([[0, 0], [1, 0], [0, 1]]))],
+    'crab-sleepy': [paint(P['crab-sleepy']!.stand, SLEEPY.out, flip(SLEEPY.up)), paint(P['crab-sleepy']!.stand, SLEEPY.out, flip([[1, 5], [1, 4], [0, 3], [0, 2]]))],
+  };
+}
 
 
 // ---------------------------------------------------------------------------------------------

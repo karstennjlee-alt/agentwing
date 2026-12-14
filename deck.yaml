@@ -33,6 +33,8 @@ editor_sessions: true
 # Three agent keys. Running CLIs (claude, codex, gemini, aider, …) in any terminal show up
 # here on their own, oldest first; pressing an empty agent key starts its `cli` in `cwd`.
 # tmux is optional: a tmux session named after a key (e.g. agent1) always lands on it.
+# mascot: which crab a Claude session shows: crab | crab-alt | crab-stalk | crab-fists |
+# crab-round | crab-hermit | crab-fiddler | crab-baby | crab-king | crab-sleepy
 agents:
   agent1: { label: "Agent 1", cli: claude, color: "#D97757", mascot: crab, badge: "1", cwd: "~" }
   agent2: { label: "Agent 2", cli: claude, color: "#E5534B", mascot: crab-alt, badge: "2", cwd: "~" }

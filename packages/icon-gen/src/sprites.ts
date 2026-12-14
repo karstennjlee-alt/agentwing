@@ -2,6 +2,179 @@
 // Each mascot has a resting frame and an "alert" frame (shown while waiting for approval).
 export type Sprite = readonly string[];
 
+/** A sprite pixel: column, row. */
+export type Px = readonly [number, number];
+/** A sprite with body pixels added (only over empty cells; pixels outside the 13×8 box are dropped). */
+export function paint(base: Sprite, ...cells: ReadonlyArray<readonly Px[]>): Sprite {
+  const g = base.map((row) => [...row]);
+  for (const list of cells) for (const [x, y] of list) if (g[y]?.[x] === '.') g[y]![x] = 'X';
+  return g.map((row) => row.join(''));
+}
+/** Pixels drawn for the crab's left side (the viewer's left) moved to the right side. */
+export const flip = (cells: readonly Px[]): Px[] => cells.map(([x, y]) => [12 - x, y] as const);
+/** The same claw on both sides. */
+export const both = (cells: readonly Px[]): Px[] => [...cells, ...flip(cells)];
+
+/** Armless torsos of the newer crabs, standing and squatting (dropped a row, knees out). */
+export const CRAB_PARTS: Record<string, { stand: Sprite; squat: Sprite }> = {
+  'crab-hermit': {
+    stand: [
+      '.XXX.........',
+      'X...X..XXXXX.',
+      'X.X.X.XEXXXEX',
+      'X.XXX.XEXXXEX',
+      'X.....XXXXXX.',
+      '.XXXXXXXXX...',
+      '..XXXXXXXXX..',
+      '...X.X.X.X...',
+    ],
+    squat: [
+      '.............',
+      '.XXX.........',
+      'X...X..XXXXX.',
+      'X.X.X.XEXXXEX',
+      'X.XXX.XEXXXEX',
+      'X.....XXXXXX.',
+      '.XXXXXXXXXX..',
+      '.X..X...X..X.',
+    ],
+  },
+  // Off-centre to the left, to leave room for the big claw.
+  'crab-fiddler': {
+    stand: [
+      '.............',
+      '...XXXXX.....',
+      '..XEXXXEX....',
+      '..XEXXXEX....',
+      '..XXXXXXX....',
+      '..XXXXXXX....',
+      '...XXXXX.....',
+      '..X.X.X.X....',
+    ],
+    squat: [
+      '.............',
+      '.............',
+      '...XXXXX.....',
+      '..XEXXXEX....',
+      '..XEXXXEX....',
+      '..XXXXXXX....',
+      '..XXXXXXX....',
+      '.X.X...X.X...',
+    ],
+  },
+  'crab-baby': {
+    stand: [
+      '.............',
+      '.............',
+      '.............',
+      '....XXXXX....',
+      '...XEXXXEX...',
+      '...XEXXXEX...',
+      '...XXXXXXX...',
+      '...X.X.X.X...',
+    ],
+    squat: [
+      '.............',
+      '.............',
+      '.............',
+      '.............',
+      '....XXXXX....',
+      '...XEXXXEX...',
+      '...XEXXXEX...',
+      '..XX.X.X.XX..',
+    ],
+  },
+  'crab-king': {
+    stand: [
+      '....X.X.X....',
+      '...XXXXXXX...',
+      '...XEXXXEX...',
+      '..XXEXXXEXX..',
+      'XXXXXXXXXXXXX',
+      '..X.XXXXX.X..',
+      '.X...X.X...X.',
+      'X...........X',
+    ],
+    squat: [
+      '.............',
+      '....X.X.X....',
+      '...XXXXXXX...',
+      '...XEXXXEX...',
+      '..XXEXXXEXX..',
+      'XXXXXXXXXXXXX',
+      '.XX.XXXXX.XX.',
+      'X...X...X...X',
+    ],
+  },
+  'crab-sleepy': {
+    stand: [
+      '.............',
+      '...XXX.XXX...',
+      '...XEX.XEX...',
+      '...XXX.XXX...',
+      '.....X.X.....',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '..X.X.X.X.X..',
+    ],
+    squat: [
+      '.............',
+      '.............',
+      '...XXX.XXX...',
+      '...XEX.XEX...',
+      '...XXX.XXX...',
+      '..XXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '.X..X...X..X.',
+    ],
+  },
+};
+
+// Their claws, drawn for the crab's left (the viewer's left) unless noted.
+/** The hermit's one claw, on its right (the viewer's right), the shell being on its left. */
+export const HERMIT_CLAW = {
+  out: [[12, 4], [11, 5], [12, 5], [11, 6]],
+  up: [[12, 1], [12, 0], [11, 0]],
+  half: [[12, 4], [12, 1], [12, 0]],
+  low: [[11, 5], [12, 5], [12, 6]],
+  over: [[12, 1], [12, 0], [11, 0], [10, 0]],
+} satisfies Record<string, Px[]>;
+/** The fiddler: a big claw on its right (absolute pixels) and a tiny one on its left. */
+export const FIDDLER = {
+  big: {
+    up: [[10, 0], [12, 0], [10, 1], [12, 1], [10, 2], [11, 2], [12, 2], [10, 3], [11, 3], [12, 3], [9, 4], [10, 4]],
+    open: [[9, 0], [10, 1], [12, 0], [12, 1], [10, 2], [11, 2], [12, 2], [10, 3], [11, 3], [12, 3], [9, 4], [10, 4]],
+    low: [[9, 4], [10, 4], [11, 4], [12, 4], [10, 5], [11, 5], [12, 5], [10, 6], [12, 6], [10, 7], [12, 7]],
+  },
+  small: {
+    out: [[1, 4], [0, 4], [0, 3]],
+    up: [[1, 3], [0, 2], [0, 1]],
+    low: [[1, 5], [0, 6]],
+    head: [[1, 2], [1, 1], [2, 0], [3, 0]],
+  },
+} satisfies Record<string, Record<string, Px[]>>;
+export const BABY = {
+  out: [[2, 4], [2, 3], [1, 2], [3, 2]],
+  up: [[2, 4], [2, 3], [2, 2], [1, 1], [3, 1]],
+  low: [[2, 5], [1, 5], [0, 4], [0, 6]],
+  head: [[2, 4], [2, 3], [3, 2], [4, 2]],
+} satisfies Record<string, Px[]>;
+export const KING = {
+  out: [[1, 1], [0, 2], [1, 2]],
+  up: [[1, 0], [0, 1], [1, 1]],
+  low: [[1, 3], [0, 3], [0, 2]],
+  head: [[2, 1], [2, 0], [3, 0]],
+} satisfies Record<string, Px[]>;
+export const SLEEPY = {
+  out: [[1, 6], [0, 6], [0, 5]],
+  up: [[1, 5], [0, 4], [0, 3], [1, 3]],
+  mid: [[1, 5], [0, 4]],
+  low: [[1, 6], [0, 7]],
+  head: [[1, 5], [1, 4], [1, 3], [2, 2], [2, 1], [2, 0], [3, 0]],
+} satisfies Record<string, Px[]>;
+/** A set of claws moved down a row (for a squatting torso). */
+export const down = (cells: readonly Px[], by = 1): Px[] => cells.map(([x, y]) => [x, y + by] as const);
+
 export const SPRITES: Record<string, { rest: Sprite; alert: Sprite }> = {
   crab: {
     rest: [
@@ -111,6 +284,70 @@ export const SPRITES: Record<string, { rest: Sprite; alert: Sprite }> = {
       '..XXXXXXXXX..',
       '...X.X.X.X...',
       '.............',
+    ],
+  },
+  // The five crabs below are built from an armless torso plus their claws (see CRAB_PARTS),
+  // so their dances and idle animations can move the claws.
+  // A hermit crab: a coiled shell on its back, its face and one claw poking out the front.
+  'crab-hermit': {
+    rest: paint(CRAB_PARTS['crab-hermit']!.stand, HERMIT_CLAW.out),
+    alert: [
+      '.XXX......X.X',
+      'X...X..XXXXXX',
+      'X.X.X.XEXXXEX',
+      'X.XXX.XEXXXEX',
+      'X.....XXXXXX.',
+      '.XXXXXXXXXX..',
+      '..XXXXXXXXX..',
+      '...X.X.X.X...',
+    ],
+  },
+  // A fiddler crab: one huge claw held up beside its face, one tiny one.
+  'crab-fiddler': {
+    rest: paint(CRAB_PARTS['crab-fiddler']!.stand, FIDDLER.big.up, FIDDLER.small.out),
+    alert: paint(CRAB_PARTS['crab-fiddler']!.stand, FIDDLER.big.up, FIDDLER.small.up),
+  },
+  // A baby crab: half the size of the others, with tiny pincers held up.
+  'crab-baby': {
+    rest: paint(CRAB_PARTS['crab-baby']!.stand, both(BABY.out)),
+    alert: [
+      '.............',
+      '.X.X.....X.X.',
+      '.X.X.....X.X.',
+      '..X.XXXXX.X..',
+      '..XXEXXXEXX..',
+      '...XEXXXEX...',
+      '...XXXXXXX...',
+      '..X.X...X.X..',
+    ],
+  },
+  // A king crab: a spiny shell, claws up by its face and long legs splayed out wide.
+  'crab-king': {
+    rest: paint(CRAB_PARTS['crab-king']!.stand, both(KING.out)),
+    alert: [
+      'XX..X.X.X..XX',
+      '.X.XXXXXXX.X.',
+      '...XEXXXEX...',
+      '..XXEXXXEXX..',
+      'XXXXXXXXXXXXX',
+      '..X.XXXXX.X..',
+      '.X...X.X...X.',
+      'X...........X',
+    ],
+  },
+  // A sleepy crab: flat as a pancake, claws on the ground, heavy-lidded eyes drooping
+  // outward on their stalks.
+  'crab-sleepy': {
+    rest: paint(CRAB_PARTS['crab-sleepy']!.stand, both(SLEEPY.out)),
+    alert: [
+      '...XXX.XXX...',
+      '...XEX.XEX...',
+      '...XEX.XEX...',
+      '...XXX.XXX...',
+      'X...X...X...X',
+      'X.XXXXXXXXX.X',
+      'XXXXXXXXXXXXX',
+      '..X.X.X.X.X..',
     ],
   },
   codex: {
@@ -513,7 +750,58 @@ const HAIDILAO: Record<string, Poses> = {
       '.............',
     ],
   },
+  ...newCrabPoses(),
 };
+
+/** Haidilao poses for the crabs built from parts: the same swing/roll/circle/trade, with each
+ *  crab's own claws. */
+function newCrabPoses(): Record<string, Poses> {
+  const P = CRAB_PARTS;
+  const H = P['crab-hermit']!, F = P['crab-fiddler']!, B = P['crab-baby']!, K = P['crab-king']!, S = P['crab-sleepy']!;
+  const hc = HERMIT_CLAW, big = FIDDLER.big, sm = FIDDLER.small;
+  return {
+    // One claw only: it flicks up, swings low, and rolls over the top of the head.
+    'crab-hermit': {
+      pop: paint(H.squat, hc.up),
+      swing: paint(H.stand, hc.low),
+      roll: paint(H.stand, hc.half),
+      circle: paint(H.stand, hc.over),
+      trade: paint(H.squat, down(hc.out)),
+    },
+    // The big claw stays big: up by the face, or swung down by the hip.
+    'crab-fiddler': {
+      pop: paint(F.squat, big.up, sm.up),
+      swing: paint(F.stand, big.low, sm.up),
+      roll: paint(F.stand, big.open, sm.out),
+      circle: paint(F.stand, big.up, sm.head),
+      trade: paint(F.squat, big.open, sm.low),
+    },
+    'crab-baby': {
+      pop: paint(B.squat, both(BABY.out)),
+      swing: paint(B.stand, BABY.low, flip(BABY.up)),
+      roll: paint(B.stand, BABY.low, flip(BABY.out)),
+      circle: paint(B.stand, BABY.up, flip(BABY.head)),
+      trade: paint(B.stand, BABY.head, flip(BABY.up)),
+    },
+    'crab-king': {
+      pop: paint(K.squat, both(KING.out)),
+      swing: paint(K.stand, KING.low, flip(KING.up)),
+      roll: paint(K.stand, KING.out, flip(KING.up)),
+      circle: paint(K.stand, KING.up, flip(KING.head)),
+      trade: paint(K.stand, KING.head, flip(KING.up)),
+    },
+    'crab-sleepy': {
+      pop: paint(S.squat, both(SLEEPY.up)),
+      swing: paint(S.stand, SLEEPY.low, flip(SLEEPY.up)),
+      roll: paint(S.stand, SLEEPY.out, flip(SLEEPY.mid)),
+      circle: paint(S.stand, SLEEPY.up, flip(SLEEPY.head)),
+      trade: paint(S.stand, SLEEPY.head, flip(SLEEPY.up)),
+    },
+  };
+}
+
+/** Crabs that aren't symmetric: the Haidilao dance doesn't mirror them on alternate beats. */
+const ONE_SIDED = new Set(['crab-hermit', 'crab-fiddler']);
 
 /** Where a dance frame falls in the music: the bar's downbeat, another beat, or an off-beat. */
 export type Beat = 'pop' | 'down' | 'up';
@@ -534,7 +822,9 @@ export function danceFrames(name: string, style: DanceStyle = 'haidilao'): Dance
   if (style === 'classic') return classicFrames(name, set);
   const poses = HAIDILAO[name];
   if (poses) {
-    return HAIDILAO_STEPS.map(({ pose, flip, dx, dy, beat }) => ({ sprite: flip ? mirror(poses[pose]) : poses[pose], dx, dy, beat }));
+    // A one-sided crab (shell or big claw on one side) sways without turning round.
+    const turn = !ONE_SIDED.has(name);
+    return HAIDILAO_STEPS.map(({ pose, flip, dx, dy, beat }) => ({ sprite: flip && turn ? mirror(poses[pose]) : poses[pose], dx, dy, beat }));
   }
   // Mascots without Haidilao poses bob to the same beat: down and swayed on the beat,
   // up in the alert pose on the off-beat.
