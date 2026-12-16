@@ -54,7 +54,7 @@ export const COSTUMES: Record<string, Costume> = {
     ]),
   },
 
-  // Haidilao: a puffed white toque with a pleated band.
+  // A puffed white toque with a pleated band.
   chef: {
     label: "Chef's hat",
     props: dressed((f) => [

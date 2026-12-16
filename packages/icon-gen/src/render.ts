@@ -20,8 +20,8 @@ import {
 } from '@agentdeck/core';
 import { rgbaToBmp } from './bmp';
 import { appIcon, override, resolveIcon } from './assets';
-import { type DanceFrame, danceFps, danceFrames, type DanceStyle, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
-import { DANCES as EXTRA_DANCES, type ExtraFrame, type Prop } from './dances';
+import { CLASSIC_FPS, classicFrames, type DanceFrame, SPRITES, type Sprite, spriteSize, spriteSvg } from './sprites';
+import { DANCES, type ExtraFrame, NOODLE_STEPS, type Prop } from './dances';
 import { IDLE } from './idle';
 import { WORKING } from './working';
 import { REACT_FPS, REACT_MS, reactFrames } from './react';
@@ -136,7 +136,7 @@ function mascot(agent: AgentConfig, state: AgentState, x: number, y: number, w: 
   const art = spriteSvg(sprite, ox, oy, cell, agent.color, '#1A1A1E');
   let fx = { under: '', over: '' };
   if (step && play!.motion.fx !== 'none') {
-    fx = danceFx(step as DanceFrame, play!.frame % play!.motion.frames.length, play!.motion.frames.length, box, ox, oy, agent.color);
+    fx = danceFx(step as DanceFrame, play!.frame % play!.motion.frames.length, play!.motion.frames.length, box, ox, oy, agent.color, play!.motion.fx === 'all');
     if (play!.motion.fx === 'shadow') fx.over = '';
   }
   const props = (step?.props ?? []).map((p) => propSvg(p, ox, oy, cell, agent.color)).join('');
@@ -171,8 +171,9 @@ function propSvg(p: Prop, ox: number, oy: number, cell: number, body: string): s
 export interface Motion {
   frames: ExtraFrame[];
   fps: number;
-  /** all: shadow, notes and sparkles (the Haidilao dance); shadow: shadow only; none. */
-  fx: 'all' | 'shadow' | 'none';
+  /** all: shadow, notes and sparkles; sparkle: no notes (the noodle's claws reach where they
+   *  float); shadow: shadow only; none. */
+  fx: 'all' | 'sparkle' | 'shadow' | 'none';
 }
 interface Play {
   motion: Motion;
@@ -190,24 +191,31 @@ export function danceMotion(deck: DeckConfig, mascotName: string, style: string,
     const anim = IDLE[name.slice(5)];
     const frames = anim?.frames(mascotName);
     if (anim && frames) return { frames, fps: anim.fps, fx: 'none' };
-    name = 'haidilao';
+    name = 'noodle';
   }
   if (name.startsWith('work:')) {
     // … or a working one (agentdeck dance <secs> work:<name>).
     const anim = WORKING[name.slice(5)];
     const frames = anim?.frames(mascotName, costume);
     if (anim && frames) return { frames, fps: anim.fps, fx: 'none' };
-    name = 'haidilao';
+    name = 'noodle';
   }
   if (name === 'random') {
-    const all = ['haidilao', ...Object.keys(EXTRA_DANCES)];
+    const all = Object.keys(DANCES);
     name = all[pick(seed, all.length)]!;
   }
-  const extra = EXTRA_DANCES[name];
-  const frames = extra?.frames(mascotName);
-  if (extra && frames) return { frames, fps: (extra.bpm * extra.framesPerBeat) / 60, fx: 'shadow' };
-  const builtin: DanceStyle = name === 'classic' ? 'classic' : 'haidilao';
-  return { frames: danceFrames(mascotName, builtin), fps: danceFps(builtin, deck.theme.dance_bpm), fx: builtin === 'haidilao' ? 'all' : 'shadow' };
+  if (name === 'classic') return { frames: classicFrames(mascotName), fps: CLASSIC_FPS, fx: 'shadow' };
+  const dance = DANCES[name];
+  const frames = dance?.frames(mascotName);
+  if (dance && frames && name !== 'noodle') return { frames, fps: (dance.bpm * dance.framesPerBeat) / 60, fx: 'shadow' };
+  // The noodle follows the theme's tempo. Mascots without poses bob along to the same beat:
+  // swayed on the beat, up in the alert pose on the off-beat.
+  const set = SPRITES[mascotName] ?? SPRITES.robot!;
+  const noodle = DANCES.noodle!;
+  const bob = (): ExtraFrame[] => NOODLE_STEPS.map(({ dx, dy, beat }) => ({ dx, dy, beat, sprite: beat === 'up' ? set.alert : set.rest }));
+  const fps = (deck.theme.dance_bpm * noodle.framesPerBeat) / 60;
+  const posed = noodle.frames(mascotName);
+  return posed ? { frames: posed, fps, fx: 'sparkle' } : { frames: bob(), fps, fx: 'all' };
 }
 
 /** What an agent's mascot is doing right now: dancing, an idle or working animation, or nothing. */
@@ -263,6 +271,7 @@ function danceFx(
   ox: number,
   oy: number,
   color: string,
+  notes: boolean,
 ): { under: string; over: string } {
   const p = Math.max(1, Math.round(box.cell / 2));
   const ground = box.y + box.h;
@@ -282,7 +291,7 @@ function danceFx(
   const left = box.x - 7 * p;
   const right = box.x + box.w + 3 * p;
   const start = ground - 6 * p;
-  for (let spawn = 0; spawn < 16; spawn += 4) {
+  for (let spawn = 0; notes && spawn < 16; spawn += 4) {
     const age = (frame - spawn + 16) % 16;
     if (age >= 8) continue;
     const nx = (spawn % 8 === 0 ? left : right) + (Math.floor(age / 2) % 2) * p;

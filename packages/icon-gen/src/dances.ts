@@ -1,4 +1,4 @@
-// More dances for the crab mascots: the moonwalk, the robot, a disco point, the sprinkler and a
+// Dances for the crab mascots: the noodle (the default), the moonwalk, the robot, a disco point, the sprinkler and a
 // victory dance for a finished task. Each crab is built from a kit: its torso standing and
 // squatting (arms removed), plus its own way of holding each arm pose. Arm pixels that reach
 // outside the 13×8 sprite, and anything the crab wears or holds (a fedora, shades, a party
@@ -43,6 +43,7 @@ type Arm =
   | 'low' // hanging low by the hip
   | 'hip' // claw on the hip, elbow out
   | 'head' // claw resting on top of the head (or hat)
+  | 'mouth' // claw held in front of the mouth
   | 'elbowUp' // robot: upper arm level, forearm straight up
   | 'elbowDown' // robot: upper arm level, forearm straight down
   | 'point' // disco: straight up and out, diagonally
@@ -50,7 +51,10 @@ type Arm =
   | 'out1' // sprinkler: arm pointing out, foreshortened…
   | 'out2'
   | 'out3'; // …to full length
-type Legs = 'stand' | 'squat' | 'walkA' | 'walkB' | 'tiptoe';
+type Legs = 'stand' | 'squat' | 'walkA' | 'walkB' | 'tiptoe' | Footwork;
+/** The noodle's footwork: a foot thrown wide, that foot kicked up off the other leg, or the
+ *  ankles rolled in (rolled out is the squat's legs). */
+type Footwork = 'lungeL' | 'lungeR' | 'kickL' | 'kickR' | 'ankles';
 /** How a claw ends on the generic (robot, disco, sprinkler) arms. */
 type Tip = 'nip' | 'pincer' | 'hook' | 'fist' | 'none';
 
@@ -80,6 +84,11 @@ const WIDE_LEGS: Record<Legs, string> = {
   walkA: '...XX...X.X..',
   walkB: '..X.X...XX...',
   tiptoe: '.....X.X.....',
+  lungeL: 'XX..X...X.X..',
+  lungeR: '..X.X...X..XX',
+  kickL: 'XX......X.X..',
+  kickR: '..X.X......XX',
+  ankles: '...XX...XX...',
 };
 const NARROW_LEGS: Record<Legs, string> = {
   stand: '...X.X.X.X...',
@@ -87,6 +96,11 @@ const NARROW_LEGS: Record<Legs, string> = {
   walkA: '....XX.X.X...',
   walkB: '...X.X.XX....',
   tiptoe: '.....X.X.....',
+  lungeL: '.XX..X.X.X...',
+  lungeR: '...X.X.X..XX.',
+  kickL: '.XX....X.X...',
+  kickR: '...X.X....XX.',
+  ankles: '....XX.XX....',
 };
 
 const KITS: Record<string, Kit> = {
@@ -265,7 +279,7 @@ const KITS: Record<string, Kit> = {
 };
 
 /** Kits for the crabs built from parts (sprites.ts CRAB_PARTS): the same torsos and claws
- *  their sprites and Haidilao poses use. */
+ *  their sprites use. */
 function newCrabKits(): Record<string, Kit> {
   const P = CRAB_PARTS;
   // Claws given in absolute pixels on the right side, as a left arm to be mirrored.
@@ -291,7 +305,7 @@ function newCrabKits(): Record<string, Kit> {
     },
     'crab-fiddler': {
       ...P['crab-fiddler']!,
-      legs: { stand: '..X.X.X.X....', squat: '.X.X...X.X...', walkA: '...XX.X.X....', walkB: '..X.X.XX.....', tiptoe: '....X.X......' },
+      legs: { stand: '..X.X.X.X....', squat: '.X.X...X.X...', walkA: '...XX.X.X....', walkB: '..X.X.XX.....', tiptoe: '....X.X......', lungeL: 'XX..X.X.X....', lungeR: '..X.X.X..XX..', kickL: 'XX....X.X....', kickR: '..X.X....XX..', ankles: '...XX.XX.....' },
       arms: {
         out: FIDDLER.small.out,
         up: FIDDLER.small.up,
@@ -326,7 +340,7 @@ function newCrabKits(): Record<string, Kit> {
     },
     'crab-king': {
       ...P['crab-king']!,
-      legs: { stand: 'X...........X', squat: 'X...X...X...X', walkA: '.X..........X', walkB: 'X..........X.', tiptoe: '.....X.X.....' },
+      legs: { stand: 'X...........X', squat: 'X...X...X...X', walkA: '.X..........X', walkB: 'X..........X.', tiptoe: '.....X.X.....', lungeL: 'XX..........X', lungeR: 'X..........XX', kickL: 'XX......X....', kickR: '....X......XX', ankles: '..X.......X..' },
       arms: { out: KING.out, up: lift(KING.out, 2), low: KING.low, hip: [[2, 2], [1, 3]], head: [[2, 1], [2, 0], [3, -1], [4, -1]] },
       shoulder: [2, 2],
       tip: 'pincer',
@@ -335,7 +349,7 @@ function newCrabKits(): Record<string, Kit> {
     },
     'crab-sleepy': {
       ...P['crab-sleepy']!,
-      legs: { stand: '..X.X.X.X.X..', squat: '.X..X...X..X.', walkA: '...XX.X.X.X..', walkB: '..X.X.X.XX...', tiptoe: '.....X.X.....' },
+      legs: { stand: '..X.X.X.X.X..', squat: '.X..X...X..X.', walkA: '...XX.X.X.X..', walkB: '..X.X.X.XX...', tiptoe: '.....X.X.....', lungeL: 'XX..X.X.X.X..', lungeR: '..X.X.X.X..XX', kickL: 'XX....X.X.X..', kickR: '..X.X.X....XX', ankles: '...XX.X.XX...' },
       arms: { out: SLEEPY.out, up: SLEEPY.up, low: SLEEPY.low, hip: [[1, 5], [0, 6]], head: SLEEPY.head },
       shoulder: [1, 5],
       tip: 'hook',
@@ -375,7 +389,7 @@ function tipCells(tip: Tip, prev: Cell, end: Cell): Cell[] {
 function armCells(kit: Kit, arm: Arm): readonly Cell[] {
   const own = kit.arms[arm];
   if (own) return own;
-  if (arm === 'tuck') return [];
+  if (arm === 'tuck' || arm === 'mouth') return []; // (the claw at the mouth is a prop)
   const [ax, ay] = kit.shoulder;
   let path: Cell[];
   switch (arm) {
@@ -429,6 +443,8 @@ function shiftEyes(rows: string[][], by: number): void {
     const at = row.flatMap((c, i) => (c === 'E' ? [i] : []));
     if (!at.length) continue;
     const was = row.slice();
+    // A glance on a narrow head would put an eye on its very edge, where it looks like a bite.
+    if (Math.abs(by) === 1 && at.some((i) => was[i + by] === 'X' && was[i + 2 * by] === '.')) continue;
     for (const i of at) row[i] = 'X';
     for (const i of at) if (was[i + by] === 'X' || was[i + by] === 'E') row[i + by] = 'E';
   }
@@ -616,6 +632,62 @@ function clip(p: Prop): Prop[] {
 
 const beatOf = (i: number): Beat => (i % 2 ? 'up' : 'down');
 
+// The noodle: the viral noodle-shop dance, four phrases of four beats.
+//   1 Flick: lunge side to side with the elbows up, the wrists flipping over on each off-beat.
+//   2 Ankles: shuffle across the key and back on rolling ankles, claws rolling past each other.
+//   3 Kiss: claw to the mouth, then blow a kiss with the arm flung out; once to each side.
+//   4 Turn: kick a foot out, sway with the back to the viewer, kick, and drop facing front.
+const HEART = { h: '#FF6A8A' };
+/** A heart beside the crab, `rise` pixels up from the top of its head. */
+const kiss = (side: 'l' | 'r', rise: number): Prop => ({ rows: ['h.h', 'hhh', '.h.'], palette: HEART, x: side === 'l' ? -3 : 13, y: -rise });
+/** The claw over the mouth, drawn in a darker shade so it shows against the face. */
+const hush = (kit: Kit, sq: boolean, side: 'l' | 'r'): Prop => {
+  const at = [...kit.stand[kit.eyes.row]!].flatMap((c, i) => (c === 'E' ? [i] : []));
+  const mid = Math.round((at[0]! + at[at.length - 1]!) / 2);
+  const rows = side === 'l' ? ['..DD', 'DDDD'] : ['DD..', 'DDDD'];
+  return { rows, palette: { D: 'dark' }, x: side === 'l' ? mid - 3 : mid, y: kit.eyes.row + kit.eyes.h + (sq ? 1 : 0) };
+};
+const noodle = (kisses: ReadonlyArray<'l' | 'r'>): Step[] => {
+  const s: Step[] = [];
+  const add = (pose: Pose, dx: number, up: boolean, fx?: Step['fx']): void => {
+    s.push({ pose, dx, dy: up ? -0.5 : 0, beat: up ? 'up' : s.length % 8 === 0 ? 'pop' : 'down', ...(fx ? { fx } : {}) });
+  };
+  for (const side of ['l', 'r', 'l', 'r'] as const) {
+    const left = side === 'l';
+    const dx = left ? -1 : 1;
+    add({ l: left ? 'elbowUp' : 'elbowDown', r: left ? 'elbowDown' : 'elbowUp', squat: true, legs: left ? 'lungeL' : 'lungeR', eyes: dx }, dx, false);
+    add({ l: left ? 'elbowDown' : 'elbowUp', r: left ? 'elbowUp' : 'elbowDown', eyes: dx }, dx / 2, true);
+  }
+  [-1.5, -0.5, 0.5, 1.5, 1.5, 0.5, -0.5, -1.5].forEach((dx, i) => {
+    const high = Math.floor(i / 2) % 2 === 0;
+    const rolled = i % 2 === 1;
+    add({ l: rolled ? 'out' : high ? 'up' : 'low', r: rolled ? 'out' : high ? 'low' : 'up', legs: rolled ? 'ankles' : 'squat', eyes: i < 4 ? 1 : -1 }, dx, rolled);
+  });
+  for (const side of kisses) {
+    const left = side === 'l';
+    const out = left ? -1 : 1;
+    const arms = (arm: Arm): Pose => (left ? { l: arm, r: 'hip' } : { l: 'hip', r: arm });
+    add({ ...arms('mouth'), squat: true, legs: 'squat', eyes: 'shut' }, -out / 2, false, (kit) => [hush(kit, true, side)]);
+    add({ ...arms('mouth'), eyes: out }, 0, true, (kit) => [hush(kit, false, side)]);
+    add({ ...arms('out2'), legs: left ? 'lungeL' : 'lungeR', eyes: out }, out / 2, false, () => [kiss(side, 1)]);
+    add({ ...arms('out2'), legs: left ? 'lungeL' : 'lungeR', eyes: out }, out / 2, true, () => [kiss(side, 3)]);
+  }
+  add({ l: 'elbowUp', r: 'elbowUp', legs: 'kickR' }, -0.5, false);
+  add({ l: 'out', r: 'tuck', legs: 'tiptoe', eyes: -2 }, 0, true);
+  add({ l: 'up', r: 'low', legs: 'lungeL', eyes: 'back' }, -1, false);
+  add({ l: 'out', r: 'out', legs: 'ankles', eyes: 'back' }, 0, true);
+  add({ l: 'low', r: 'up', legs: 'lungeR', eyes: 'back' }, 1, false);
+  add({ l: 'tuck', r: 'out', legs: 'tiptoe', eyes: 2 }, 0, true);
+  add({ l: 'elbowUp', r: 'elbowUp', legs: 'kickL' }, 0.5, false);
+  add({ l: 'up', r: 'up', squat: true, legs: 'squat' }, 0, true);
+  return s;
+};
+const NOODLE = noodle(['l', 'r']);
+/** For a crab with no left arm: it blows both kisses with the right. */
+const NOODLE_ONE_ARM = noodle(['r', 'r']);
+/** The noodle's sway and beats, for mascots that can't be posed (they bob along). */
+export const NOODLE_STEPS: ReadonlyArray<Pick<Step, 'dx' | 'dy' | 'beat'>> = NOODLE;
+
 // The moonwalk: glide back across the key in half-pixel slides, feet trading heel and toe on
 // every frame and dust puffing up behind, then freeze up on tiptoe with a claw on the fedora
 // (hee-hee!) and glide back the other way.
@@ -743,6 +815,12 @@ const VICTORY: Step[] = [
 ];
 
 export const DANCES: Record<string, Dance> = {
+  noodle: {
+    label: 'Noodle',
+    bpm: 132, // theme.dance_bpm overrides it
+    framesPerBeat: 2,
+    frames: (m) => render(m, KITS[m]?.noLeft ? NOODLE_ONE_ARM : NOODLE),
+  },
   moonwalk: {
     label: 'Moonwalk',
     bpm: 117,
