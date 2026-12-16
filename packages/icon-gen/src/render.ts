@@ -207,6 +207,7 @@ export function danceMotion(deck: DeckConfig, mascotName: string, style: string,
   if (name === 'classic') return { frames: classicFrames(mascotName), fps: CLASSIC_FPS, fx: 'shadow' };
   const dance = DANCES[name];
   const frames = dance?.frames(mascotName);
+  if (dance && frames && name === 'swivel') return { frames, fps: (deck.theme.dance_bpm * dance.framesPerBeat) / 60, fx: 'shadow' };
   if (dance && frames && name !== 'noodle') return { frames, fps: (dance.bpm * dance.framesPerBeat) / 60, fx: 'shadow' };
   // The noodle follows the theme's tempo. Mascots without poses bob along to the same beat:
   // swayed on the beat, up in the alert pose on the off-beat.

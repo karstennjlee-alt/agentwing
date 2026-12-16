@@ -288,7 +288,7 @@ chords, or a single printable character.
 
 | Section | Fields |
 | --- | --- |
-| `theme` | `background`, `foreground`, `muted`: `#rrggbb` colours. `font`, `command_font`: `helvetica`, `avenir`, `avenir-condensed`, `sf-compact`, `menlo`, `georgia`, `charter`, `rockwell`, `clarendon`, `typewriter`. `app_style`: `classic`, `big`, `icon`, `logo`. `idle`: `shuffle`, `none`, `blink`, `look`, `yawn`, `tap`, `doze`, `wave`, `coffee`, `boba`. `working`: `shuffle`, `none`, `typing`, `thinking`, `reading`. `dance`, `done_dance`: `noodle`, `classic`, `moonwalk`, `robot`, `disco`, `sprinkler`, `victory`, `random`. `dance_bpm`: 60-200. `costume`: `none`, `santa`, `chef`, `sunglasses`, `party`, `headphones`, `halo`, `crown`. |
+| `theme` | `background`, `foreground`, `muted`: `#rrggbb` colours. `font`, `command_font`: `helvetica`, `avenir`, `avenir-condensed`, `sf-compact`, `menlo`, `georgia`, `charter`, `rockwell`, `clarendon`, `typewriter`. `app_style`: `classic`, `big`, `icon`, `logo`. `idle`: `shuffle`, `none`, `blink`, `look`, `yawn`, `tap`, `doze`, `wave`, `coffee`, `boba`. `working`: `shuffle`, `none`, `typing`, `thinking`, `reading`. `dance`, `done_dance`: `noodle`, `swivel`, `classic`, `moonwalk`, `robot`, `disco`, `sprinkler`, `victory`, `random`. `dance_bpm`: 60-200. `costume`: `none`, `santa`, `chef`, `sunglasses`, `party`, `headphones`, `halo`, `crown`. |
 | `terminal` | where new sessions open: `terminal`, `iterm` or `ghostty` |
 | `open_in` | `window` or `tab` (Terminal needs Accessibility for tabs) |
 | `launch` | `terminal` or `tmux` |

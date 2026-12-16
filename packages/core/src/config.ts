@@ -26,7 +26,7 @@ const httpUrl = z.string().url().regex(/^https?:\/\//, 'http(s) only');
 export const FONTS = ['helvetica', 'avenir', 'avenir-condensed', 'sf-compact', 'menlo', 'georgia', 'charter', 'rockwell', 'clarendon', 'typewriter'] as const;
 
 /** Dances (the noodle is the default), idle and working animations, costumes. */
-export const DANCES = ['noodle', 'classic', 'moonwalk', 'robot', 'disco', 'sprinkler', 'victory', 'random'] as const;
+export const DANCES = ['noodle', 'swivel', 'classic', 'moonwalk', 'robot', 'disco', 'sprinkler', 'victory', 'random'] as const;
 export const IDLES = ['shuffle', 'none', 'blink', 'look', 'yawn', 'tap', 'doze', 'wave', 'coffee', 'boba'] as const;
 export const WORKINGS = ['shuffle', 'none', 'typing', 'thinking', 'reading'] as const;
 export const COSTUME_NAMES = ['none', 'santa', 'chef', 'sunglasses', 'party', 'headphones', 'halo', 'crown'] as const;
@@ -141,7 +141,7 @@ export const deckSchema = z
       working: z.enum(WORKINGS).default('shuffle'),
       /** What every mascot wears (an agent's own costume wins). */
       costume: z.enum(COSTUME_NAMES).default('none'),
-      /** Tempo of the noodle dance in beats per minute: every step lands on a beat. */
+      /** Tempo of the noodle and swivel dances in beats per minute: every step lands on a beat. */
       dance_bpm: z.number().min(60).max(200).default(132),
     }),
     terminal: z.enum(TERMINALS).default('terminal'),

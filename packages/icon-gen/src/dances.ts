@@ -1,4 +1,4 @@
-// Dances for the crab mascots: the noodle (the default), the moonwalk, the robot, a disco point, the sprinkler and a
+// Dances for the crab mascots: the noodle (the default), the swivel, the moonwalk, the robot, a disco point, the sprinkler and a
 // victory dance for a finished task. Each crab is built from a kit: its torso standing and
 // squatting (arms removed), plus its own way of holding each arm pose. Arm pixels that reach
 // outside the 13×8 sprite, and anything the crab wears or holds (a fedora, shades, a party
@@ -48,6 +48,7 @@ type Arm =
   | 'elbowDown' // robot: upper arm level, forearm straight down
   | 'point' // disco: straight up and out, diagonally
   | 'pointDown' // disco: down and out, diagonally
+  | 'sweep' // swivel: swung out low, at a shallow angle
   | 'out1' // sprinkler: arm pointing out, foreshortened…
   | 'out2'
   | 'out3'; // …to full length
@@ -405,6 +406,9 @@ function armCells(kit: Kit, arm: Arm): readonly Cell[] {
     case 'pointDown':
       path = [[ax, ay + 1], [ax - 1, ay + 2], [ax - 2, ay + 3], [ax - 3, ay + 4]];
       break;
+    case 'sweep':
+      path = [[ax, ay + 1], [ax - 1, ay + 1], [ax - 2, ay + 2], [ax - 3, ay + 2]];
+      break;
     case 'out1':
     case 'out2':
     case 'out3': {
@@ -688,6 +692,63 @@ const NOODLE_ONE_ARM = noodle(['r', 'r']);
 /** The noodle's sway and beats, for mascots that can't be posed (they bob along). */
 export const NOODLE_STEPS: ReadonlyArray<Pick<Step, 'dx' | 'dy' | 'beat'>> = NOODLE;
 
+// The swivel: arms held in one big pose after another while the knees and feet never stop.
+//   1 Groove (4 beats): crouched, the arms cross at the belly and swing out low to one side.
+//   2 Point (4): one arm up on the diagonal, the other claw at the forehead.
+//   3 Wings (2): arms spread low, flapping up level.
+//   4 Fold (4): arms folded in front of the face.
+//   5 Wide (2): arms flung straight out.
+const eyeMid = (kit: Kit): number => {
+  const at = [...kit.stand[kit.eyes.row]!].flatMap((c, i) => (c === 'E' ? [i] : []));
+  return Math.round((at[0]! + at[at.length - 1]!) / 2);
+};
+/** Arms folded across the front: two forearms, one over the other, stepping down across the
+ *  middle (a level bar looked like a moustache). The elbows come from the 'hip' arms. */
+const folded = (kit: Kit, flip: boolean): Prop => {
+  const rows = ['DDDD...', '...DDDD'];
+  return { rows: flip ? rows.slice().reverse() : rows, palette: { D: 'dark' }, x: eyeMid(kit) - 3, y: Math.min(6, Math.max(4, kit.eyes.row + kit.eyes.h)) };
+};
+/** The far forearm swung across the belly towards `side`. */
+const across = (kit: Kit, side: 'l' | 'r'): Prop => {
+  const mid = eyeMid(kit);
+  const y = Math.min(6, Math.max(4, kit.eyes.row + kit.eyes.h) + 1);
+  const row = kit.stand[y]!;
+  const end = side === 'l' ? row.indexOf('X') : row.lastIndexOf('X');
+  const from = Math.min(mid + (side === 'l' ? 1 : -1), end);
+  const to = Math.max(mid + (side === 'l' ? 1 : -1), end);
+  return { rows: ['D'.repeat(to - from + 1)], palette: { D: 'dark' }, x: from, y: y + 1 }; // (crouched: a row down)
+};
+/** `lead` is the arm that points (a one-armed crab leads with the one it has). */
+const swivel = (lead: 'l' | 'r'): Step[] => {
+  const s: Step[] = [];
+  // The footwork under every pose: weight left, centre, weight right, centre.
+  const groove = (pose: (i: number) => Pose, i: number, sway: number, fx?: Step['fx']): void => {
+    const up = i % 2 === 1;
+    const left = i % 4 < 2;
+    s.push({
+      pose: { legs: up ? 'ankles' : left ? 'walkA' : 'walkB', ...pose(i) },
+      dx: (left ? -1 : 1) * (up ? 0 : sway),
+      dy: up ? -0.5 : 0,
+      beat: s.length % 8 === 0 ? 'pop' : up ? 'up' : 'down',
+      ...(fx ? { fx } : {}),
+    });
+  };
+  for (let i = 0; i < 8; i++) {
+    const side = i % 4 < 2 ? 'l' : 'r';
+    const swing: Pose = { l: side === 'l' ? 'sweep' : 'tuck', r: side === 'r' ? 'sweep' : 'tuck', squat: true, legs: side === 'l' ? 'kickR' : 'kickL', eyes: side === 'l' ? -1 : 1 };
+    if (i % 2) groove(() => ({ l: 'hip', r: 'hip' }), i, 1, (kit) => [folded(kit, side === 'r')]);
+    else groove(() => swing, i, 1, (kit) => [across(kit, side)]);
+  }
+  const point: Pose = { l: lead === 'l' ? 'point' : 'head', r: lead === 'r' ? 'point' : 'head', eyes: lead === 'l' ? -1 : 1 };
+  for (let i = 0; i < 8; i++) groove(() => point, i, 0.5);
+  for (let i = 0; i < 4; i++) groove(() => ({ l: i % 2 ? 'out3' : 'sweep', r: i % 2 ? 'out3' : 'sweep' }), i, 0.5);
+  for (let i = 0; i < 8; i++) groove(() => ({ l: 'hip', r: 'hip' }), i, 1, (kit) => [folded(kit, false)]);
+  for (let i = 0; i < 4; i++) groove(() => ({ l: 'out3', r: 'out3', eyes: i < 2 ? -1 : 1 }), i, 0.5);
+  return s;
+};
+const SWIVEL = swivel('l');
+const SWIVEL_ONE_ARM = swivel('r');
+
 // The moonwalk: glide back across the key in half-pixel slides, feet trading heel and toe on
 // every frame and dust puffing up behind, then freeze up on tiptoe with a claw on the fedora
 // (hee-hee!) and glide back the other way.
@@ -820,6 +881,12 @@ export const DANCES: Record<string, Dance> = {
     bpm: 132, // theme.dance_bpm overrides it
     framesPerBeat: 2,
     frames: (m) => render(m, KITS[m]?.noLeft ? NOODLE_ONE_ARM : NOODLE),
+  },
+  swivel: {
+    label: 'Swivel',
+    bpm: 132, // theme.dance_bpm overrides it
+    framesPerBeat: 2,
+    frames: (m) => render(m, KITS[m]?.noLeft ? SWIVEL_ONE_ARM : SWIVEL),
   },
   moonwalk: {
     label: 'Moonwalk',
