@@ -53,6 +53,8 @@ type Arm =
   | 'out2'
   | 'out3'; // …to full length
 type Legs = 'stand' | 'squat' | 'walkA' | 'walkB' | 'tiptoe' | Footwork;
+/** The swivel's: one foot up on its toe (the kicks with only the toe down). */
+type Cocked = 'cockL' | 'cockR';
 /** The noodle's footwork: a foot thrown wide, that foot kicked up off the other leg, or the
  *  ankles rolled in (rolled out is the squat's legs). */
 type Footwork = 'lungeL' | 'lungeR' | 'kickL' | 'kickR' | 'ankles';
@@ -431,7 +433,9 @@ interface Pose {
   l?: Arm;
   r?: Arm;
   squat?: boolean;
-  legs?: Legs;
+  legs?: Legs | Cocked;
+  /** The hips pushed out sideways: the lower body moves over a column. */
+  hip?: number;
   /** Eyes: shifted sideways by n columns (a glance, or the crab half turned), 'back' (turned
    *  away: no eyes) or 'shut' (a blink: the top eye row closes). */
   eyes?: number | 'back' | 'shut';
@@ -458,7 +462,15 @@ function shiftEyes(rows: string[][], by: number): void {
 function build(kit: Kit, pose: Pose): { sprite: Sprite; body: Prop | null } {
   const sq = !!pose.squat;
   const rows = (sq ? kit.squat : kit.stand).map((r) => [...r]);
-  if (pose.legs) rows[H - 1] = [...kit.legs[pose.legs]];
+  if (pose.legs === 'cockL') rows[H - 1] = [...kit.legs.kickL.replace('XX', '.X')];
+  else if (pose.legs === 'cockR') rows[H - 1] = [...kit.legs.kickR.replace(/XX(?=\.*$)/, 'X.')];
+  else if (pose.legs) rows[H - 1] = [...kit.legs[pose.legs]];
+  for (const y of pose.hip ? [H - 3, H - 2] : []) {
+    const row = rows[y]!;
+    if (row.includes('E') || row[pose.hip! < 0 ? 0 : W - 1] !== '.') continue; // (no room to move)
+    if (pose.hip! < 0) row.push(row.shift()!);
+    else row.unshift(row.pop()!);
+  }
   const eyes = pose.eyes ?? 0;
   if (eyes === 'back') for (const row of rows) row.forEach((c, i) => c === 'E' && (row[i] = 'X'));
   else if (eyes === 'shut') {
@@ -692,62 +704,72 @@ const NOODLE_ONE_ARM = noodle(['r', 'r']);
 /** The noodle's sway and beats, for mascots that can't be posed (they bob along). */
 export const NOODLE_STEPS: ReadonlyArray<Pick<Step, 'dx' | 'dy' | 'beat'>> = NOODLE;
 
-// The swivel: arms held in one big pose after another while the knees and feet never stop.
-//   1 Groove (4 beats): crouched, the arms cross at the belly and swing out low to one side.
-//   2 Point (4): one arm up on the diagonal, the other claw at the forehead.
-//   3 Wings (2): arms spread low, flapping up level.
-//   4 Fold (4): arms folded in front of the face.
-//   5 Wide (2): arms flung straight out.
+// The swivel: one hip popped out with that foot up on its toe, swapping sides on every beat,
+// under a run of arm moves. Sixteen beats, four frames each, so the hips and arms flow.
+//   4 beats  scoop: crouched, both claws dropped between the knees, then one flung out wide
+//   1        arms folded at the chest, and 1 winding up
+//   4        point: one arm up on the diagonal, the other fist at the cheek
+//   1        both arms circling open
+//   4        forearms crossed in an X at the mouth
+//   1        arms flung wide
 const eyeMid = (kit: Kit): number => {
   const at = [...kit.stand[kit.eyes.row]!].flatMap((c, i) => (c === 'E' ? [i] : []));
   return Math.round((at[0]! + at[at.length - 1]!) / 2);
 };
-/** Arms folded across the front: two forearms, one over the other, stepping down across the
- *  middle (a level bar looked like a moustache). The elbows come from the 'hip' arms. */
+const DARK = { D: 'dark' };
+/** The first row under the eyes (standing), leaving room for `rows` above the feet. */
+const chest = (kit: Kit, rows: number): number => Math.min(H - 1 - rows, Math.max(4, kit.eyes.row + kit.eyes.h));
+/** Forearms crossed in an X; on a crab with no room under its eyes, one laid over the other. */
+const crossed = (kit: Kit): Prop => {
+  if (kit.eyes.row + kit.eyes.h > 4) return folded(kit, false);
+  return { rows: ['DD.DD', '.DDD.', 'DD.DD'], palette: DARK, x: eyeMid(kit) - 2, y: chest(kit, 3) };
+};
+/** One forearm over the other, stepping down across the chest. */
 const folded = (kit: Kit, flip: boolean): Prop => {
-  const rows = ['DDDD...', '...DDDD'];
-  return { rows: flip ? rows.slice().reverse() : rows, palette: { D: 'dark' }, x: eyeMid(kit) - 3, y: Math.min(6, Math.max(4, kit.eyes.row + kit.eyes.h)) };
+  const rows = flip ? ['...DDDD', 'DDDD...'] : ['DDDD...', '...DDDD'];
+  return { rows, palette: DARK, x: eyeMid(kit) - 3, y: chest(kit, 2) };
 };
-/** The far forearm swung across the belly towards `side`. */
-const across = (kit: Kit, side: 'l' | 'r'): Prop => {
-  const mid = eyeMid(kit);
-  const y = Math.min(6, Math.max(4, kit.eyes.row + kit.eyes.h) + 1);
-  const row = kit.stand[y]!;
-  const end = side === 'l' ? row.indexOf('X') : row.lastIndexOf('X');
-  const from = Math.min(mid + (side === 'l' ? 1 : -1), end);
-  const to = Math.max(mid + (side === 'l' ? 1 : -1), end);
-  return { rows: ['D'.repeat(to - from + 1)], palette: { D: 'dark' }, x: from, y: y + 1 }; // (crouched: a row down)
-};
-/** `lead` is the arm that points (a one-armed crab leads with the one it has). */
-const swivel = (lead: 'l' | 'r'): Step[] => {
+/** Both claws hanging together between the knees (crouched). */
+const scoop = (kit: Kit): Prop => ({ rows: ['DD.DD', '.DDD.'], palette: DARK, x: eyeMid(kit) - 2, y: H - 2 });
+/** The near claw held at the chest while the other arm is flung out to `side` (crouched). */
+const tucked = (kit: Kit, side: 'l' | 'r'): Prop => ({ rows: side === 'l' ? ['.DDDD'] : ['DDDD.'], palette: DARK, x: eyeMid(kit) - 2, y: chest(kit, 1) + 1 });
+/** A fist at the left cheek. */
+const cheek = (kit: Kit): Prop => ({ rows: ['DD', 'DD'], palette: DARK, x: eyeMid(kit) - 4, y: chest(kit, 2) });
+
+const SWIVEL: Step[] = (() => {
   const s: Step[] = [];
-  // The footwork under every pose: weight left, centre, weight right, centre.
-  const groove = (pose: (i: number) => Pose, i: number, sway: number, fx?: Step['fx']): void => {
-    const up = i % 2 === 1;
-    const left = i % 4 < 2;
-    s.push({
-      pose: { legs: up ? 'ankles' : left ? 'walkA' : 'walkB', ...pose(i) },
-      dx: (left ? -1 : 1) * (up ? 0 : sway),
-      dy: up ? -0.5 : 0,
-      beat: s.length % 8 === 0 ? 'pop' : up ? 'up' : 'down',
-      ...(fx ? { fx } : {}),
+  /** One beat: the hip out to one side for three frames, then back through the middle. */
+  const beat = (poses: readonly [Pose, Pose, Pose, Pose], props: ReadonlyArray<((kit: Kit) => Prop) | null> = [], low = false): void => {
+    const n = s.length / 4;
+    const left = n % 2 === 1;
+    const out = left ? -1 : 1;
+    poses.forEach((pose, i) => {
+      const mid = i === 3;
+      const prop = props[i % Math.max(1, props.length)];
+      s.push({
+        pose: { legs: mid ? 'stand' : left ? 'cockL' : 'cockR', hip: mid ? 0 : out, squat: low, ...pose },
+        dx: [0.5, 1, 1, 0][i]! * out,
+        dy: low || !mid ? 0 : -0.5,
+        beat: i === 0 && n % 4 === 0 ? 'pop' : mid ? 'up' : 'down',
+        ...(prop ? { fx: (kit: Kit) => [prop(kit)] } : {}),
+      });
     });
   };
-  for (let i = 0; i < 8; i++) {
-    const side = i % 4 < 2 ? 'l' : 'r';
-    const swing: Pose = { l: side === 'l' ? 'sweep' : 'tuck', r: side === 'r' ? 'sweep' : 'tuck', squat: true, legs: side === 'l' ? 'kickR' : 'kickL', eyes: side === 'l' ? -1 : 1 };
-    if (i % 2) groove(() => ({ l: 'hip', r: 'hip' }), i, 1, (kit) => [folded(kit, side === 'r')]);
-    else groove(() => swing, i, 1, (kit) => [across(kit, side)]);
+  const hold = (pose: Pose): [Pose, Pose, Pose, Pose] => [pose, pose, pose, pose];
+  for (let n = 0; n < 4; n++) {
+    const side = n % 2 ? 'l' : 'r';
+    const fling = (arm: Arm): Pose => ({ l: side === 'l' ? arm : 'tuck', r: side === 'r' ? arm : 'tuck' });
+    const down: Pose = { l: 'tuck', r: 'tuck', hip: 0, legs: 'squat' };
+    beat([fling('sweep'), fling('out3'), fling('sweep'), down], [(kit) => tucked(kit, side), (kit) => tucked(kit, side), (kit) => tucked(kit, side), scoop], true);
   }
-  const point: Pose = { l: lead === 'l' ? 'point' : 'head', r: lead === 'r' ? 'point' : 'head', eyes: lead === 'l' ? -1 : 1 };
-  for (let i = 0; i < 8; i++) groove(() => point, i, 0.5);
-  for (let i = 0; i < 4; i++) groove(() => ({ l: i % 2 ? 'out3' : 'sweep', r: i % 2 ? 'out3' : 'sweep' }), i, 0.5);
-  for (let i = 0; i < 8; i++) groove(() => ({ l: 'hip', r: 'hip' }), i, 1, (kit) => [folded(kit, false)]);
-  for (let i = 0; i < 4; i++) groove(() => ({ l: 'out3', r: 'out3', eyes: i < 2 ? -1 : 1 }), i, 0.5);
+  beat(hold({ l: 'hip', r: 'hip' }), [(kit) => folded(kit, false), (kit) => folded(kit, false), (kit) => folded(kit, true), (kit) => folded(kit, true)]);
+  beat([{ l: 'sweep', r: 'tuck' }, { l: 'sweep', r: 'sweep' }, { l: 'hip', r: 'out3' }, { l: 'hip', r: 'point' }]);
+  for (let n = 0; n < 4; n++) beat(hold({ l: 'hip', r: 'point' }), [cheek]);
+  beat([{ l: 'up', r: 'up' }, { l: 'point', r: 'point' }, { l: 'out3', r: 'out3' }, { l: 'sweep', r: 'sweep' }]);
+  for (let n = 0; n < 4; n++) beat(hold({ l: 'hip', r: 'hip' }), [crossed]);
+  beat([{ l: 'out1', r: 'out1' }, { l: 'out3', r: 'out3' }, { l: 'out3', r: 'out3' }, { l: 'sweep', r: 'sweep' }]);
   return s;
-};
-const SWIVEL = swivel('l');
-const SWIVEL_ONE_ARM = swivel('r');
+})();
 
 // The moonwalk: glide back across the key in half-pixel slides, feet trading heel and toe on
 // every frame and dust puffing up behind, then freeze up on tiptoe with a claw on the fedora
@@ -885,8 +907,8 @@ export const DANCES: Record<string, Dance> = {
   swivel: {
     label: 'Swivel',
     bpm: 132, // theme.dance_bpm overrides it
-    framesPerBeat: 2,
-    frames: (m) => render(m, KITS[m]?.noLeft ? SWIVEL_ONE_ARM : SWIVEL),
+    framesPerBeat: 4,
+    frames: (m) => render(m, SWIVEL),
   },
   moonwalk: {
     label: 'Moonwalk',
