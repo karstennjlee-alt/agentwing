@@ -439,6 +439,7 @@ export interface DanceFrame {
   dx: number;
   dy: number;
   beat?: 'pop' | 'down' | 'up';
+  planted?: boolean;
 }
 
 const mirror = (s: Sprite): Sprite => s.map((row) => [...row].reverse().join(''));

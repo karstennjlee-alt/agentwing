@@ -153,15 +153,24 @@ function shade(hex: string): string {
   return `#${d((n >> 16) & 255)}${d((n >> 8) & 255)}${d(n & 255)}`;
 }
 
+/** … and lightened, for forearms that should stand out from the body ('light' in a prop). */
+function tint(hex: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  const l = (v: number): string => Math.round(v + (255 - v) * 0.65).toString(16).padStart(2, '0');
+  return `#${l((n >> 16) & 255)}${l((n >> 8) & 255)}${l(n & 255)}`;
+}
+
 /** A prop (hat, confetti, coffee…) in sprite pixels from the sprite's top-left; the colour
- *  'body' is the agent's colour, 'dark' a shade of it. */
+ *  'body' is the agent's colour, 'dark' a shade of it and 'light' a tint. */
 function propSvg(p: Prop, ox: number, oy: number, cell: number, body: string): string {
   let out = '';
   p.rows.forEach((row, j) => {
     [...row].forEach((ch, i) => {
       const c = p.palette[ch];
       if (ch === '.' || !c) return;
-      out += `<rect x="${ox + Math.round(p.x * cell) + i * cell}" y="${oy + Math.round(p.y * cell) + j * cell}" width="${cell}" height="${cell}" fill="${c === 'body' ? body : c === 'dark' ? shade(body) : c}"/>`;
+      out += `<rect x="${ox + Math.round(p.x * cell) + i * cell}" y="${oy + Math.round(p.y * cell) + j * cell}" width="${cell}" height="${cell}" fill="${c === 'body' ? body : c === 'dark' ? shade(body) : c === 'light' ? tint(body) : c}"/>`;
     });
   });
   return out;
@@ -278,10 +287,11 @@ function danceFx(
   const ground = box.y + box.h;
   const top = Math.ceil(44 * scale);
   // Shadow: two pixel rows under the feet, wide in a squat, narrow and faint on a lift.
-  const cells = step.beat === 'pop' ? 12 : step.dy < 0 ? 7 : 10;
+  const lifted = step.dy < 0 && !step.planted;
+  const cells = step.beat === 'pop' ? 12 : lifted ? 7 : 10;
   const sw = Math.round((cells * box.cell) / (2 * p)) * 2 * p;
   const cx = ox + box.w / 2;
-  const alpha = step.dy < 0 ? 0.25 : 0.4;
+  const alpha = lifted ? 0.25 : 0.4;
   const under =
     `<g opacity="${alpha}" fill="${SHADOW}">` +
     `<rect x="${Math.round(cx - sw / 2)}" y="${ground - p}" width="${sw}" height="${p}"/>` +

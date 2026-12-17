@@ -22,6 +22,8 @@ export interface ExtraFrame {
   props?: Prop[];
   /** The pose a costume is fitted to, when not the sprite (eyes glancing shouldn't slide a hat). */
   dress?: Sprite;
+  /** Feet on the floor though the sprite is lifted (it stands on longer legs). */
+  planted?: boolean;
 }
 export interface Dance {
   label: string;
@@ -49,12 +51,12 @@ type Arm =
   | 'point' // disco: straight up and out, diagonally
   | 'pointDown' // disco: down and out, diagonally
   | 'sweep' // swivel: swung out low, at a shallow angle
+  | 'reach' // swivel: stretched up and out, at a shallow angle
+  | 'wing' // swivel: elbow out level with the shoulder (the forearm is a prop)
   | 'out1' // sprinkler: arm pointing out, foreshortened…
   | 'out2'
   | 'out3'; // …to full length
 type Legs = 'stand' | 'squat' | 'walkA' | 'walkB' | 'tiptoe' | Footwork;
-/** The swivel's: one foot up on its toe (the kicks with only the toe down). */
-type Cocked = 'cockL' | 'cockR';
 /** The noodle's footwork: a foot thrown wide, that foot kicked up off the other leg, or the
  *  ankles rolled in (rolled out is the squat's legs). */
 type Footwork = 'lungeL' | 'lungeR' | 'kickL' | 'kickR' | 'ankles';
@@ -411,6 +413,11 @@ function armCells(kit: Kit, arm: Arm): readonly Cell[] {
     case 'sweep':
       path = [[ax, ay + 1], [ax - 1, ay + 1], [ax - 2, ay + 2], [ax - 3, ay + 2]];
       break;
+    case 'reach':
+      path = [[ax, ay], [ax - 1, ay], [ax - 1, ay - 1], [ax - 2, ay - 1], [ax - 3, ay - 2], [ax - 4, ay - 2]];
+      break;
+    case 'wing':
+      return [[ax, ay], [ax - 1, ay], [ax - 1, ay + 1], [ax, ay + 1]];
     case 'out1':
     case 'out2':
     case 'out3': {
@@ -433,14 +440,18 @@ interface Pose {
   l?: Arm;
   r?: Arm;
   squat?: boolean;
-  legs?: Legs | Cocked;
-  /** The hips pushed out sideways: the lower body moves over a column. */
-  hip?: number;
+  legs?: Legs;
+  /** The swivel's long legs, with the hips and knees swung this many columns (-2 to 2) under a
+   *  still head. At full swing the foot on that side is up on its toe. */
+  swing?: number;
+  /** Arms drawn in a light tint, like pale sleeves, so they show against the body. */
+  sleeves?: boolean;
   /** Eyes: shifted sideways by n columns (a glance, or the crab half turned), 'back' (turned
    *  away: no eyes) or 'shut' (a blink: the top eye row closes). */
   eyes?: number | 'back' | 'shut';
 }
 
+const SLEEVE = { L: 'light' };
 const W = 13;
 const H = 8;
 const LIMIT = 3; // props may reach this far outside the sprite
@@ -458,27 +469,50 @@ function shiftEyes(rows: string[][], by: number): void {
   }
 }
 
+/** Swings the lower body sideways over a pair of bent legs: shins replace the leg row, and the
+ *  feet (returned) go on the row below the sprite. */
+function longLegs(rows: string[][], swing: number, shoulder: number): Cell[] {
+  const hips = rows[H - 2]!;
+  const x0 = hips.indexOf('X');
+  const x1 = hips.lastIndexOf('X');
+  const slide = (y: number, by: number): void => {
+    const row = rows[y]!;
+    if (row.includes('E')) return;
+    // (a wide crab only goes as far as the sprite's edge)
+    for (let n = Math.abs(by); n > 0 && row[by < 0 ? 0 : W - 1] === '.'; n--) by < 0 ? row.push(row.shift()!) : row.unshift(row.pop()!);
+  };
+  if (shoulder < H - 3) slide(H - 3, Math.trunc(swing / 2)); // (the arms don't move)
+  slide(H - 2, swing);
+  const [l, r] = [x0 + 1, x1 - 1];
+  rows[H - 1] = Array<string>(W).fill('.');
+  // the leg that bends goes all the way, the other only leans, so both stay on their feet
+  const lean = Math.sign(swing);
+  const [bl, br] = swing < 0 ? [swing, lean] : [lean, swing];
+  for (const x of [l + bl, l + 1 + bl, r - 1 + br, r + br]) if (x >= 0 && x < W) rows[H - 1]![x] = 'X';
+  const left: Cell[] = swing === -2 ? [[l - 1, H]] : [[l - 1, H], [l, H]];
+  const right: Cell[] = swing === 2 ? [[r + 1, H]] : [[r, H], [r + 1, H]];
+  return [...left, ...right];
+}
+
 /** A pose for a kit: the sprite, plus the arm pixels that fall outside it (as a body prop). */
-function build(kit: Kit, pose: Pose): { sprite: Sprite; body: Prop | null } {
+function build(kit: Kit, pose: Pose): { sprite: Sprite; body: Prop | null; sleeves: Prop | null } {
   const sq = !!pose.squat;
   const rows = (sq ? kit.squat : kit.stand).map((r) => [...r]);
-  if (pose.legs === 'cockL') rows[H - 1] = [...kit.legs.kickL.replace('XX', '.X')];
-  else if (pose.legs === 'cockR') rows[H - 1] = [...kit.legs.kickR.replace(/XX(?=\.*$)/, 'X.')];
-  else if (pose.legs) rows[H - 1] = [...kit.legs[pose.legs]];
-  for (const y of pose.hip ? [H - 3, H - 2] : []) {
-    const row = rows[y]!;
-    if (row.includes('E') || row[pose.hip! < 0 ? 0 : W - 1] !== '.') continue; // (no room to move)
-    if (pose.hip! < 0) row.push(row.shift()!);
-    else row.unshift(row.pop()!);
-  }
+  if (pose.legs) rows[H - 1] = [...kit.legs[pose.legs]];
+  const feet = pose.swing === undefined ? null : longLegs(rows, pose.swing, kit.shoulder[1]);
   const eyes = pose.eyes ?? 0;
   if (eyes === 'back') for (const row of rows) row.forEach((c, i) => c === 'E' && (row[i] = 'X'));
   else if (eyes === 'shut') {
     const top = kit.eyes.row + (sq ? 1 : 0);
     if (kit.eyes.h > 1) rows[top]!.forEach((c, i) => c === 'E' && (rows[top]![i] = 'X'));
   } else shiftEyes(rows, eyes);
-  const outside: Cell[] = [];
+  const outside: Cell[] = feet ?? [];
+  const sleeves: Cell[] = [];
   const plot = (x: number, y: number): void => {
+    if (pose.sleeves) {
+      sleeves.push([x, y]);
+      return;
+    }
     if (x >= 0 && x < W && y >= 0 && y < H) {
       if (rows[y]![x] === '.') rows[y]![x] = 'X';
     } else if (x >= -LIMIT && x < W + LIMIT && y >= -LIMIT && y < H + LIMIT) outside.push([x, y]);
@@ -487,7 +521,7 @@ function build(kit: Kit, pose: Pose): { sprite: Sprite; body: Prop | null } {
   if (!kit.noLeft) for (const [x, y] of armCells(kit, pose.l ?? 'out')) plot(x, y + dy);
   const right = kit.right ? { ...kit, arms: kit.right.arms, tip: kit.right.tip, shoulder: kit.right.shoulder ?? kit.shoulder } : kit;
   for (const [x, y] of armCells(right, pose.r ?? 'out')) plot(W - 1 - x, y + dy);
-  return { sprite: rows.map((r) => r.join('')), body: outside.length ? cellsProp(outside, 'B', { B: 'body' }) : null };
+  return { sprite: rows.map((r) => r.join('')), body: outside.length ? cellsProp(outside, 'B', { B: 'body' }) : null, sleeves: sleeves.length ? cellsProp(sleeves, 'L', SLEEVE) : null };
 }
 
 /** A prop from a list of cells, all one char. */
@@ -632,10 +666,10 @@ function render(name: string, steps: readonly Step[], wear?: (kit: Kit, sq: bool
   const kit = KITS[name];
   if (!kit) return null;
   return steps.map((step, i) => {
-    const { sprite, body } = build(kit, step.pose);
+    const { sprite, body, sleeves } = build(kit, step.pose);
     const sq = !!step.pose.squat;
-    const props = [body, ...(wear ? wear(kit, sq, i) : []), ...(step.fx ? step.fx(kit, i) : [])].flatMap((p) => (p ? clip(p) : []));
-    return { sprite, dx: step.dx, dy: step.dy, beat: step.beat, ...(props.length ? { props } : {}) };
+    const props = [body, sleeves, ...(wear ? wear(kit, sq, i) : []), ...(step.fx ? step.fx(kit, i) : [])].flatMap((p) => (p ? clip(p) : []));
+    return { sprite, dx: step.dx, dy: step.dy, beat: step.beat, ...(step.pose.swing === undefined ? {} : { planted: true }), ...(props.length ? { props } : {}) };
   });
 }
 
@@ -704,70 +738,52 @@ const NOODLE_ONE_ARM = noodle(['r', 'r']);
 /** The noodle's sway and beats, for mascots that can't be posed (they bob along). */
 export const NOODLE_STEPS: ReadonlyArray<Pick<Step, 'dx' | 'dy' | 'beat'>> = NOODLE;
 
-// The swivel: one hip popped out with that foot up on its toe, swapping sides on every beat,
-// under a run of arm moves. Sixteen beats, four frames each, so the hips and arms flow.
-//   4 beats  scoop: crouched, both claws dropped between the knees, then one flung out wide
-//   1        arms folded at the chest, and 1 winding up
-//   4        point: one arm up on the diagonal, the other fist at the cheek
-//   1        both arms circling open
-//   4        forearms crossed in an X at the mouth
-//   1        arms flung wide
+// The swivel: the head and arms hold dead still while the hips and knees swing from side to
+// side under them, a heel popping up on every beat. Sixteen beats, four frames each.
+//   4 beats  scoop and fling: crouch with the claws crossed low, then fling one out, elbow high
+//   6        point: one arm stretched up and out, the other claw tucked under the chin
+//   6        forearms crossed in an X under the chin
 const eyeMid = (kit: Kit): number => {
   const at = [...kit.stand[kit.eyes.row]!].flatMap((c, i) => (c === 'E' ? [i] : []));
   return Math.round((at[0]! + at[at.length - 1]!) / 2);
 };
-const DARK = { D: 'dark' };
-/** The first row under the eyes (standing), leaving room for `rows` above the feet. */
-const chest = (kit: Kit, rows: number): number => Math.min(H - 1 - rows, Math.max(4, kit.eyes.row + kit.eyes.h));
-/** Forearms crossed in an X; on a crab with no room under its eyes, one laid over the other. */
-const crossed = (kit: Kit): Prop => {
-  if (kit.eyes.row + kit.eyes.h > 4) return folded(kit, false);
-  return { rows: ['DD.DD', '.DDD.', 'DD.DD'], palette: DARK, x: eyeMid(kit) - 2, y: chest(kit, 3) };
-};
-/** One forearm over the other, stepping down across the chest. */
-const folded = (kit: Kit, flip: boolean): Prop => {
-  const rows = flip ? ['...DDDD', 'DDDD...'] : ['DDDD...', '...DDDD'];
-  return { rows, palette: DARK, x: eyeMid(kit) - 3, y: chest(kit, 2) };
-};
-/** Both claws hanging together between the knees (crouched). */
-const scoop = (kit: Kit): Prop => ({ rows: ['DD.DD', '.DDD.'], palette: DARK, x: eyeMid(kit) - 2, y: H - 2 });
-/** The near claw held at the chest while the other arm is flung out to `side` (crouched). */
-const tucked = (kit: Kit, side: 'l' | 'r'): Prop => ({ rows: side === 'l' ? ['.DDDD'] : ['DDDD.'], palette: DARK, x: eyeMid(kit) - 2, y: chest(kit, 1) + 1 });
-/** A fist at the left cheek. */
-const cheek = (kit: Kit): Prop => ({ rows: ['DD', 'DD'], palette: DARK, x: eyeMid(kit) - 4, y: chest(kit, 2) });
+/** The first row under the eyes (standing), leaving room for `rows` above the legs. */
+const chest = (kit: Kit, rows: number): number => Math.min(H - 1 - rows, kit.eyes.row + kit.eyes.h);
+/** Forearms crossed in an X under the chin (on a low crab, its elbows reach down to the legs). */
+const crossed = (kit: Kit): Prop => ({
+  rows: ['.LL.LL.', '..LLL..', 'LLL.LLL'],
+  palette: SLEEVE,
+  x: eyeMid(kit) - 3,
+  y: Math.min(H - 3, Math.max(kit.eyes.row + kit.eyes.h, kit.shoulder[1] - 1)),
+});
+/** A forearm across the chest from the `side` elbow, its claw up under the chin. */
+const forearm = (kit: Kit, side: 'l' | 'r'): Prop => ({ rows: side === 'l' ? ['...LL', 'LLLL.'] : ['LL...', '.LLLL'], palette: SLEEVE, x: eyeMid(kit) - (side === 'l' ? 4 : 0), y: Math.max(chest(kit, 2), kit.shoulder[1] - 1) });
+/** Both forearms crossed low, between the knees (crouched). */
+const scoop = (kit: Kit): Prop => ({ rows: ['LL.LL', '.LLL.'], palette: SLEEVE, x: eyeMid(kit) - 2, y: H - 2 });
 
 const SWIVEL: Step[] = (() => {
   const s: Step[] = [];
-  /** One beat: the hip out to one side for three frames, then back through the middle. */
-  const beat = (poses: readonly [Pose, Pose, Pose, Pose], props: ReadonlyArray<((kit: Kit) => Prop) | null> = [], low = false): void => {
-    const n = s.length / 4;
-    const left = n % 2 === 1;
-    const out = left ? -1 : 1;
-    poses.forEach((pose, i) => {
-      const mid = i === 3;
-      const prop = props[i % Math.max(1, props.length)];
-      s.push({
-        pose: { legs: mid ? 'stand' : left ? 'cockL' : 'cockR', hip: mid ? 0 : out, squat: low, ...pose },
-        dx: [0.5, 1, 1, 0][i]! * out,
-        dy: low || !mid ? 0 : -0.5,
-        beat: i === 0 && n % 4 === 0 ? 'pop' : mid ? 'up' : 'down',
-        ...(prop ? { fx: (kit: Kit) => [prop(kit)] } : {}),
-      });
-    });
+  const add = (pose: Pose, fx: (kit: Kit) => Prop): void => {
+    const i = s.length;
+    const low = pose.swing === undefined;
+    // the lean: the body tips half a pixel away from the hips
+    s.push({ pose: { ...pose, sleeves: true }, dx: -Math.sign(pose.swing ?? 0) / 2, dy: low ? 0 : -1, beat: i % 16 === 0 ? 'pop' : i % 4 === 3 ? 'up' : 'down', fx: (kit) => [fx(kit)] });
   };
-  const hold = (pose: Pose): [Pose, Pose, Pose, Pose] => [pose, pose, pose, pose];
+  const SWING = [1, 2, 2, 1];
   for (let n = 0; n < 4; n++) {
-    const side = n % 2 ? 'l' : 'r';
-    const fling = (arm: Arm): Pose => ({ l: side === 'l' ? arm : 'tuck', r: side === 'r' ? arm : 'tuck' });
-    const down: Pose = { l: 'tuck', r: 'tuck', hip: 0, legs: 'squat' };
-    beat([fling('sweep'), fling('out3'), fling('sweep'), down], [(kit) => tucked(kit, side), (kit) => tucked(kit, side), (kit) => tucked(kit, side), scoop], true);
+    const right = n % 2 === 0;
+    const out = right ? 1 : -1;
+    const fling = (arm: Arm): Pose => (right ? { l: 'wing', r: arm } : { l: arm, r: 'wing' });
+    add({ l: 'tuck', r: 'tuck', squat: true, legs: 'squat' }, scoop);
+    for (const swing of [1, 2, 2]) add({ ...fling('sweep'), swing: swing * out }, (kit) => forearm(kit, right ? 'l' : 'r'));
   }
-  beat(hold({ l: 'hip', r: 'hip' }), [(kit) => folded(kit, false), (kit) => folded(kit, false), (kit) => folded(kit, true), (kit) => folded(kit, true)]);
-  beat([{ l: 'sweep', r: 'tuck' }, { l: 'sweep', r: 'sweep' }, { l: 'hip', r: 'out3' }, { l: 'hip', r: 'point' }]);
-  for (let n = 0; n < 4; n++) beat(hold({ l: 'hip', r: 'point' }), [cheek]);
-  beat([{ l: 'up', r: 'up' }, { l: 'point', r: 'point' }, { l: 'out3', r: 'out3' }, { l: 'sweep', r: 'sweep' }]);
-  for (let n = 0; n < 4; n++) beat(hold({ l: 'hip', r: 'hip' }), [crossed]);
-  beat([{ l: 'out1', r: 'out1' }, { l: 'out3', r: 'out3' }, { l: 'out3', r: 'out3' }, { l: 'sweep', r: 'sweep' }]);
+  for (let n = 0; n < 12; n++) {
+    const out = n % 2 ? -1 : 1;
+    for (const swing of SWING) {
+      if (n < 6) add({ l: 'wing', r: 'reach', swing: swing * out }, (kit) => forearm(kit, 'l'));
+      else add({ l: 'wing', r: 'wing', swing: swing * out }, crossed);
+    }
+  }
   return s;
 })();
 
