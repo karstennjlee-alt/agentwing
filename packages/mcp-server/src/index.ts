@@ -1,6 +1,7 @@
 // AgentWing MCP server (stdio): lets an agent inspect and reprogram the 15 deck keys.
-// Every key action is one of core's structured types (keySchema) — there is no raw
-// shell action, and this server never adds one.
+// Every key action is one of core's structured types (keySchema). Keys that run a shell
+// command (run, and send text starting with "!") always get confirm: true here, so a key an
+// agent made never runs a command on a single press.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -28,7 +29,7 @@ import { svgProblems } from './svg';
 
 const FONT_FILES = ['/System/Library/Fonts/HelveticaNeue.ttc', '/System/Library/Fonts/Menlo.ttc'].filter((f) => existsSync(f));
 const slotArg = z.number().int().min(1).max(15).describe('Key slot 1–15, row-major: 1 = top-left, 5 = top-right, 15 = bottom-right');
-const KEY_TYPES = 'agent, preset (approve|reject|interrupt), send (text or tmux keys), open_app, open_url (http/https), shortcut (macOS Shortcuts), empty';
+const KEY_TYPES = 'agent, preset (approve|reject|interrupt), send (text or tmux keys), run (a command in a new, visible terminal window), open_app, open_url (http/https), shortcut (macOS Shortcuts), empty';
 
 const text = (t: string): CallToolResult['content'][number] => ({ type: 'text', text: t });
 const fail = (t: string): CallToolResult => ({ isError: true, content: [text(t)] });
@@ -119,7 +120,8 @@ server.registerTool(
     title: 'Set an AgentWing button',
     description:
       `Reprogram one key in ~/.agentdeck/deck.yaml (comments and formatting are preserved), re-render, and return a preview. ` +
-      `Allowed key types are ONLY: ${KEY_TYPES}. There is no shell/command action. ` +
+      `Allowed key types are ONLY: ${KEY_TYPES}. ` +
+      'Keys that run a shell command (run, or send text starting with "!") are always saved with confirm: true, so they need two presses; tell the user. ' +
       'Optional on any key: label (≤16 chars), icon ("app:<App Name>", "si:<simple-icons slug>", "file:<path>"), style (color|monochrome). ' +
       'Use {"type":"empty"} to clear a key. The whole deck is validated before anything is written.',
     inputSchema: {
@@ -127,9 +129,11 @@ server.registerTool(
       key: keySchema.describe('The key config, e.g. {"type":"open_app","app":"Safari"} or {"type":"send","text":"/review","label":"review"}'),
     },
   },
-  async ({ slot, key }) => {
+  async ({ slot, key: asked }) => {
     const missing = deckMissing();
     if (missing) return missing;
+    const runsCommand = asked.type === 'run' || (asked.type === 'send' && !!asked.text?.trimStart().startsWith('!'));
+    const key = runsCommand ? { ...asked, confirm: true } : asked;
     const source = readFileSync(paths.deck, 'utf8');
     let next: string;
     try {
@@ -149,6 +153,7 @@ server.registerTool(
       content: [
         text(
           `Slot ${slot} is now: ${describeKey(key as KeyConfig)}` +
+            (runsCommand ? '\nIt runs a command, so it needs two presses.' : '') +
             (overridden ? `\nNote: a custom icon in ${paths.customIcons} still overrides this key's image; clear it with render_key_icon {clear:true}.` : '') +
             (warning ? `\n${warning}` : ''),
         ),

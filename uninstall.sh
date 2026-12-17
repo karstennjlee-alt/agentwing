@@ -147,6 +147,9 @@ fi
 step "Claude Code hooks and MCP server"
 node "$HELPERS" claude-hooks-remove "$CLAUDE_SETTINGS"
 CLAUDE_BIN="${AGENTDECK_CLAUDE_BIN:-$(command -v claude || true)}"
+for p in "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
+  [[ -z "$CLAUDE_BIN" && -x "$p" ]] && CLAUDE_BIN="$p"
+done
 if [[ -z "$CLAUDE_BIN" ]]; then
   ok "Claude Code CLI not found"
 elif ((SKIP_LAUNCH)) && [[ -z "${AGENTDECK_CLAUDE_BIN:-}" ]]; then

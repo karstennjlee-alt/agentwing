@@ -57,7 +57,7 @@ try {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), ['list_buttons', 'preview_key', 'render_key_icon', 'set_agent_state', 'set_button']);
     const setButton = tools.find((t) => t.name === 'set_button');
-    assert.match(setButton.description, /no shell/i);
+    assert.match(setButton.description, /two presses/i);
     assert.ok(setButton.inputSchema.properties.key, 'set_button advertises a key schema');
   });
 
@@ -119,7 +119,20 @@ try {
     assert.equal(readFileSync(deckFile, 'utf8'), before);
   });
 
-  await step('set_button rejects unknown key types (no shell action)', async () => {
+  await step('set_button makes command keys need two presses', async () => {
+    const before = readFileSync(deckFile, 'utf8');
+    for (const key of [{ type: 'run', command: 'npm test', confirm: false }, { type: 'send', text: '!git status' }]) {
+      const r = await call('set_button', { slot: 9, key });
+      assert.ok(!r.isError, textOf(r));
+      assert.match(textOf(r), /two presses/);
+      assert.match(readFileSync(deckFile, 'utf8'), /^ {2}9: .*confirm: true/m);
+    }
+    const plain = await call('set_button', { slot: 9, key: { type: 'send', text: '/review' } });
+    assert.doesNotMatch(textOf(plain), /two presses/);
+    writeFileSync(deckFile, before);
+  });
+
+  await step('set_button rejects unknown key types', async () => {
     const before = readFileSync(deckFile, 'utf8');
     let rejected = false;
     try {

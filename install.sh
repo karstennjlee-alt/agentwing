@@ -252,6 +252,11 @@ if ((FRESH_DECK)); then
     if [[ -n "$v" ]] && [[ "$(printf '%s\n1.4.0\n' "$v" | sort -V | head -1)" == "1.4.0" ]]; then TERM_APP=ghostty; break; fi
   done
   if [[ "$TERM_APP" == terminal ]] && [[ -d /Applications/iTerm.app || -d "$HOME/Applications/iTerm.app" ]]; then TERM_APP=iterm; fi
+  # The Terminal app key opens that terminal too.
+  case "$TERM_APP" in ghostty) TERM_KEY=Ghostty ;; iterm) TERM_KEY=iTerm ;; *) TERM_KEY="" ;; esac
+  if [[ -n "$TERM_KEY" && -f "$AGENTDECK_HOME/deck.yaml" ]]; then
+    run sed -i '' "s/{ type: open_app, app: Terminal }/{ type: open_app, app: $TERM_KEY }/" "$AGENTDECK_HOME/deck.yaml"
+  fi
   run "$NODE" "$CLI" set terminal "$TERM_APP"
   ok "new sessions open in: $TERM_APP"
 fi
@@ -496,6 +501,16 @@ if ((DB_READY)); then
   fi
 fi
 
+# The claude command: on PATH, else where its installers put it.
+find_claude() {
+  command -v claude && return
+  local p
+  for p in "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
+    [[ -x "$p" ]] && { printf '%s\n' "$p"; return; }
+  done
+  return 0
+}
+
 # ---------------------------------------------------------------- Claude Code
 step "Claude Code: hooks (agent state on the deck) and MCP server"
 HOOKS_JSON=""
@@ -515,7 +530,7 @@ if [[ -n "$HOOKS_JSON" ]]; then
   fi
 fi
 
-CLAUDE_BIN="${AGENTDECK_CLAUDE_BIN:-$(command -v claude || true)}"
+CLAUDE_BIN="${AGENTDECK_CLAUDE_BIN:-$(find_claude)}"
 MCP_CMD=(mcp add --scope user agentdeck -- "$NODE" "$MCP")
 if [[ -z "$CLAUDE_BIN" ]]; then
   info "Claude Code CLI not found; later: claude ${MCP_CMD[*]}"

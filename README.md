@@ -101,6 +101,20 @@ pressing its crab, or by clicking into its terminal tab.
 Everything is stored in `~/.agentdeck/deck.yaml`, so you can also edit it by hand, or use
 `agentdeck get` and `agentdeck set` (see below).
 
+## Ask Claude to change it
+
+The installer connects the deck to Claude Code over MCP, so you can change keys by asking in
+any Claude session started after the install:
+
+- "Put Slack on key 12 of my deck."
+- "Make key 8 send /review."
+- "Make key 13 run npm test." Keys Claude makes that run a command need two presses.
+- "Draw a coffee cup icon for key 10."
+- "What does key 9 do?"
+
+Keys count left to right, from 1 at the top left to 15 at the bottom right. Claude asks before
+it uses the tool.
+
 ## Hardware
 
 | | |

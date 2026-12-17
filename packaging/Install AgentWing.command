@@ -142,7 +142,20 @@ say "Finishing the side strip..."
 "$APP/install.sh" --yes --skip-build >>"$LOG" 2>&1 || fail "The last step stopped."
 
 if deck_is paired; then title "All done!"; else title "Almost done: the deck isn't paired yet. Run this installer again to finish."; fi
-say "Start Claude in a terminal and a crab will appear on the deck."
+claude_bin=""
+for p in "$(command -v claude)" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
+  [[ -n "$p" && -x "$p" ]] && { claude_bin="$p"; break; }
+done
+if [[ -z "$claude_bin" ]]; then
+  say "One thing is missing: the crabs need Claude Code, and it isn't on this Mac."
+  say "Get it at https://claude.com/claude-code, then run this installer again."
+elif ! command -v claude >/dev/null; then
+  say "Claude Code is installed, but Terminal can't find it by name. Start it with:"
+  say "  $claude_bin"
+else
+  say "Start Claude in a new terminal window and a crab will appear on the deck."
+  say "You can also ask it to change keys: \"Put Slack on key 12 of my deck.\""
+fi
 say "For the Stop key in Apple's Terminal app, also switch on Elgato Stream Deck in"
 say "System Settings > Privacy & Security > Accessibility (just opened)."
 say "Crabs but no pictures? Pick the \"AgentWing\" profile in the Stream Deck app."

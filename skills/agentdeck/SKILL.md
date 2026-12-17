@@ -51,6 +51,7 @@ Pass these as `key` to `set_button`. The deck.yaml line looks like the example.
 11: { type: send, keys: [C-c], label: Ctrl+C }          # tmux key names: Enter Escape Tab Up C-x M-x, a single char …
 6:  { type: open_app, app: Google Chrome, label: Chrome }
 14: { type: open_url, url: "https://github.com", label: GitHub, icon: "si:github" }  # http(s) only
+13: { type: run, command: npm test, confirm: true }      # opens a new terminal window and runs it; needs two presses
 12: { type: shortcut, shortcut: Focus Mode }            # a macOS Shortcuts shortcut by name
 9:  { type: empty }                                     # blank key
 ```
@@ -71,7 +72,7 @@ SVG rules for `render_key_icon`: no `<script>`, `<foreignObject>` or `on*=` attr
 
 ## Safety
 
-- There is no shell or command key type, and you must not invent one. To run something, use `send` (types into the agent's terminal), `shortcut` (a Shortcuts workflow the user built) or `open_app`/`open_url`.
+- `run` keys, and `send` keys whose text starts with `!`, run a shell command. `set_button` always saves them with `confirm: true`, so they need two presses: tell the user. Only make one when the user asked for that command.
 - `preset: approve`/`reject` fire only while the active agent is waiting for approval, so a stray press never submits half-typed text. Don't promise that Approve does anything at other times.
 - Don't change `agents`, `clis`, `theme` or `terminal` through these tools. If the user wants that, show them the deck.yaml edit and let them make it.
 
@@ -80,7 +81,7 @@ SVG rules for `render_key_icon`: no `<script>`, `<foreignObject>` or `on*=` attr
 If the `agentdeck` tools are missing, tell the user to register the server (do not run it for them):
 
 ```
-claude mcp add agentdeck -- node ~/agentdeck/packages/mcp-server/dist/agentdeck-mcp.mjs
+claude mcp add agentdeck -- node ~/agentwing/packages/mcp-server/dist/agentdeck-mcp.mjs
 ```
 
 Build it first with `npm run build -w packages/mcp-server`. If a tool says `No deck config`, the user needs to run `agentdeck init`.
