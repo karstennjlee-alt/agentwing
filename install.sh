@@ -121,6 +121,20 @@ confirm() {
 
 xml_escape() { local s="$1"; s="${s//&/&amp;}"; s="${s//</&lt;}"; s="${s//>/&gt;}"; printf '%s' "$s"; }
 sd_running() { pgrep -f "$SD_APP/Contents/MacOS/" >/dev/null 2>&1; }
+# Ask the app to quit. The request can be refused (a cancelled pop-up, no Automation permission):
+# never stop for that, and end the app directly if it is still there after ten seconds.
+quit_sd() {
+  run osascript -e "tell application id \"$SD_BUNDLE_ID\" to quit" || true
+  ((DRY_RUN)) && return 0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sd_running || return 0; sleep 1; done
+  run pkill -TERM -f "$SD_APP/Contents/MacOS/" || true
+  for _ in 1 2 3 4 5; do sd_running || return 0; sleep 1; done
+  return 1
+}
+# Opening an app right after it quit can fail for a moment.
+open_sd() {
+  run open -b "$SD_BUNDLE_ID" || { sleep 3; run open -b "$SD_BUNDLE_ID"; } || warn "Open the Stream Deck app yourself."
+}
 same_tree() { diff -rq -x logs -x .DS_Store "$1" "$2" >/dev/null 2>&1; }
 
 # A run with HOME pointed elsewhere (a test) must never reach the real session: launchd,
@@ -268,6 +282,10 @@ else
 fi
 
 # The app loads plugins only at startup.
+# The marker survives a run that stopped halfway, so the next one still restarts the app.
+RESTART_MARK="$AGENTDECK_HOME/.restart-streamdeck"
+if ((PLUGIN_CHANGED && !DRY_RUN)); then touch "$RESTART_MARK"; fi
+[[ -e "$RESTART_MARK" ]] && PLUGIN_CHANGED=1
 SD_FRESH=0 # 1 once the app is known to have (re)started with the plugin in place
 if ((PLUGIN_CHANGED)); then
   if ((SKIP_LAUNCH)); then
@@ -275,18 +293,19 @@ if ((PLUGIN_CHANGED)); then
   elif sd_running; then
     info "The Stream Deck app is running and loads new plugins only when it starts."
     if confirm "Quit and reopen the Stream Deck app now?"; then
-      run osascript -e "tell application id \"$SD_BUNDLE_ID\" to quit"
-      if ((!DRY_RUN)); then
-        for _ in 1 2 3 4 5 6 7 8 9 10; do sd_running || break; sleep 1; done
-        sd_running && warn "The app is still running; quit it from its menu bar icon, then reopen it."
+      if quit_sd; then
+        open_sd
+        SD_FRESH=1
+        ((DRY_RUN)) || rm -f "$RESTART_MARK"
+      else
+        warn "The app is still running; quit it from its menu bar icon, then run this again."
       fi
-      run open -b "$SD_BUNDLE_ID"
-      SD_FRESH=1
     else
       info "Quit it from its menu bar icon (Quit Stream Deck) and reopen it before importing the profile."
     fi
   else
     SD_FRESH=1
+    ((DRY_RUN)) || rm -f "$RESTART_MARK"
   fi
 fi
 
@@ -314,7 +333,7 @@ if [[ -n "$TO_OPEN" ]]; then
   if ((SKIP_LAUNCH)); then
     skipped "open the profiles in the Stream Deck app"
   elif ((SD_FRESH)) || [[ -L "$SD_PLUGIN_DIR" ]] || { [[ -d "$SD_PLUGIN_DIR" ]] && ((!PLUGIN_CHANGED)); }; then
-    while IFS= read -r f; do [[ -n "$f" ]] && run open "$f"; done <<<"$TO_OPEN"
+    while IFS= read -r f; do [[ -n "$f" ]] && { run open "$f" || warn "Double-click $f to import it."; }; done <<<"$TO_OPEN"
     info "The app imports each as 'AgentDeck'. If it asks for a device, pick the deck (a Stream Deck MK.2)."
   else
     info "After restarting the Stream Deck app, double-click these to import them:"

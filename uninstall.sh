@@ -70,6 +70,16 @@ confirm() {
   [[ "$reply" =~ ^[Yy]([Ee][Ss])?$ ]]
 }
 sd_running() { pgrep -f "$SD_APP/Contents/MacOS/" >/dev/null 2>&1; }
+# Ask the app to quit. The request can be refused (a cancelled pop-up, no Automation permission):
+# never stop for that, and end the app directly if it is still there after ten seconds.
+quit_sd() {
+  run osascript -e "tell application id \"$SD_BUNDLE_ID\" to quit" || true
+  ((DRY_RUN)) && return 0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sd_running || return 0; sleep 1; done
+  run pkill -TERM -f "$SD_APP/Contents/MacOS/" || true
+  for _ in 1 2 3 4 5; do sd_running || return 0; sleep 1; done
+  return 1
+}
 rm_path() { if [[ -L "$1" || -e "$1" ]]; then run rm -rf "$1"; else ok "no $1"; fi; }
 
 [[ -x "$REPO/node/bin/node" ]] && export PATH="$REPO/node/bin:$PATH"
@@ -117,9 +127,7 @@ elif ((!SKIP_LAUNCH)) && sd_running; then
   # The app keeps profiles in memory and writes them back: delete them while it is closed.
   warn "The Stream Deck app is running, so its profiles cannot be removed safely."
   if confirm "Quit the Stream Deck app to remove the AgentDeck profile(s)?"; then
-    run osascript -e "tell application id \"$SD_BUNDLE_ID\" to quit"
-    if ((!DRY_RUN)); then for _ in 1 2 3 4 5 6 7 8 9 10; do sd_running || break; sleep 1; done; fi
-    if ((DRY_RUN)) || ! sd_running; then
+    if quit_sd; then
       while IFS= read -r d; do run rm -rf "$SD_SUPPORT/ProfilesV3/$d"; done <<<"$PROFILES"
     else
       warn "Still running; delete the 'AgentDeck' profile in the app instead."

@@ -65,7 +65,7 @@ pause "Press Return when that's done. "
 
 # ---------------------------------------------------------------- 2. AgentDeck
 title "2 of 4  AgentDeck"
-say "Installing. Stream Deck will close and reopen."
+say "Installing. Stream Deck will close and reopen. If a pop-up asks to allow that, click Allow."
 say "If it asks to import an AgentDeck profile, say yes."
 mkdir -p "$HOME/.agentdeck"
 rm -rf "$APP.new" && mkdir "$APP.new"
@@ -83,7 +83,7 @@ fi
 # You already approved this installer; its files shouldn't each be blocked again.
 xattr -dr com.apple.quarantine "$APP.new" 2>/dev/null
 rm -rf "$APP" && mv "$APP.new" "$APP"
-"$APP/install.sh" --yes --skip-build >>"$LOG" 2>&1 || fail "The installation stopped."
+"$APP/install.sh" --yes --skip-build >>"$LOG" 2>&1 || { tail -5 "$LOG" | sed 's/^/    /'; fail "The installation stopped."; }
 ok "Installed."
 
 # ---------------------------------------------------------------- 3. the deck
