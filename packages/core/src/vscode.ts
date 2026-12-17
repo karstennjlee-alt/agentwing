@@ -15,7 +15,7 @@
 //   3. Anything else (a terminal outside the editor) is not ours.
 //
 // Window identity:
-//   • The AgentDeck companion extension (packages/vscode-companion), when installed, writes
+//   • The AgentWing companion extension (packages/vscode-companion), when installed, writes
 //     <dir>/<extHostPid>.json per window (folders, focus, terminals with their shell pids)
 //     and serves <dir>/<extHostPid>.sock to show / type into one integrated terminal. A
 //     terminal agent belongs to the window with a terminal whose shell is its ancestor; an
@@ -265,7 +265,7 @@ function privateDir(dir: string): boolean {
   }
 }
 
-/** Windows running the AgentDeck companion (live extension hosts only). */
+/** Windows running the AgentWing companion (live extension hosts only). */
 export function companionWindows(dir = companionDir()): CompanionWindow[] {
   if (!privateDir(dir)) return [];
   let names: string[];
@@ -321,13 +321,13 @@ export function companionCall<T = unknown>(socket: string, req: Record<string, u
   });
   if (r.error || r.status !== 0) {
     const why = (r.stderr ?? '').trim() || (r.error ? r.error.message : `exit ${r.status}`);
-    throw new CompanionError(`the AgentDeck companion in that window did not answer (${why}) — reload the window`);
+    throw new CompanionError(`the AgentWing companion in that window did not answer (${why}) — reload the window`);
   }
   let reply: { result?: T; error?: string };
   try {
     reply = JSON.parse(r.stdout) as typeof reply;
   } catch {
-    throw new CompanionError('the AgentDeck companion sent a reply that is not JSON');
+    throw new CompanionError('the AgentWing companion sent a reply that is not JSON');
   }
   if (reply.error) throw new CompanionError(reply.error);
   return reply.result as T;
@@ -392,7 +392,7 @@ export function companionSend(s: EditorSession, text: string, enter: boolean): v
     throw new CompanionError(
       windows.some((w) => editorOfApp(w.appName) === s.host)
         ? `no ${app} window's companion lists the terminal running ${s.cli} — reload that window (Developer: Reload Window)`
-        : `${app} needs the AgentDeck companion extension to receive keys — run ./install.sh again (it installs it), then reload the window`,
+        : `${app} needs the AgentWing companion extension to receive keys — run ./install.sh again (it installs it), then reload the window`,
     );
   }
   companionCall(hit.window.socket, { op: 'send', pid: s.pid, text, enter });

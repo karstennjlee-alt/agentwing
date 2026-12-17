@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Writes dist/AgentDeck.streamDeckProfile: an importable Elgato Stream Deck profile for a
-// 5×3 deck with the AgentDeck Slot action (com.agentdeck.slot) on all 15 keys.
+// Writes dist/AgentWing.streamDeckProfile: an importable Elgato Stream Deck profile for a
+// 5×3 deck with the AgentWing Slot action (com.agentdeck.slot) on all 15 keys.
 //
-//   node scripts/make-profile.mjs [--model 20GBL9901] [--device-uuid <id>] [--name AgentDeck] [--out <file>]
+//   node scripts/make-profile.mjs [--model 20GBL9901] [--device-uuid <id>] [--name AgentWing] [--out <file>]
 //
 // Format notes (learned from the app's own files, Stream Deck 7.6.0, ProfilesV3):
 //
@@ -16,9 +16,9 @@
 // - A page manifest is {"Controllers":[{"Actions":{ "<col>,<row>": action },"Type":"Keypad"}],"Icon":"","Name":""}.
 //   Keys are addressed "col,row", zero-based, column first: "0,0" top-left, "4,0" top-right,
 //   "0,1" first key of the middle row, "4,2" bottom-right.
-// - An action instance, exactly as the app records the AgentDeck Slot actions the user placed:
-//     {"ActionID":"<fresh lower-case uuid>","LinkedTitle":true,"Name":"AgentDeck Slot",
-//      "Plugin":{"Name":"AgentDeck","UUID":"com.agentdeck","Version":"0.1.0.0"},
+// - An action instance, exactly as the app records the AgentWing Slot actions the user placed:
+//     {"ActionID":"<fresh lower-case uuid>","LinkedTitle":true,"Name":"AgentWing Slot",
+//      "Plugin":{"Name":"AgentWing","UUID":"com.agentdeck","Version":"0.1.0.0"},
 //      "Resources":null,"Settings":{},"State":0,
 //      "States":[{"FontFamily":"","FontSize":12,"FontStyle":"","FontUnderline":false,
 //                 "OutlineThickness":2,"ShowTitle":false,"TitleAlignment":"bottom","TitleColor":"#ffffff"}],
@@ -43,7 +43,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function args(argv) {
-  const opts = { model: '20GBL9901', deviceUuid: '@(0)[]', name: 'AgentDeck', out: join(repoRoot, 'dist', 'AgentDeck.streamDeckProfile') };
+  const opts = { model: '20GBL9901', deviceUuid: '@(0)[]', name: 'AgentWing', out: join(repoRoot, 'dist', 'AgentWing.streamDeckProfile') };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (flag === '--model') opts.model = value;
@@ -51,7 +51,7 @@ function args(argv) {
     else if (flag === '--name') opts.name = value;
     else if (flag === '--out') opts.out = resolve(value);
     else if (flag === '-h' || flag === '--help') {
-      console.log('usage: make-profile.mjs [--model 20GBL9901] [--device-uuid "@(0)[]"] [--name AgentDeck] [--out file]');
+      console.log('usage: make-profile.mjs [--model 20GBL9901] [--device-uuid "@(0)[]"] [--name AgentWing] [--out file]');
       process.exit(0);
     } else throw new Error(`unknown argument: ${flag}`);
     if (value === undefined) throw new Error(`${flag} needs a value`);

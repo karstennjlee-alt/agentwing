@@ -1,10 +1,10 @@
 {
-  "Name": "AgentDeck",
+  "Name": "AgentWing",
   "Version": "0.1.0.0",
   "Author": "karstennjlee-alt",
   "Description": "Keys for AI coding agents: Claude sessions with live status, approve, commands and apps. Everything is stored in ~/.agentdeck/deck.yaml.",
   "UUID": "com.agentdeck",
-  "Category": "AgentDeck",
+  "Category": "AgentWing",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",
   "CodePath": "bin/plugin.js",

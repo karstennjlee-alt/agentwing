@@ -1,4 +1,4 @@
-// AgentDeck MCP server (stdio): lets an agent inspect and reprogram the 15 deck keys.
+// AgentWing MCP server (stdio): lets an agent inspect and reprogram the 15 deck keys.
 // Every key action is one of core's structured types (keySchema) — there is no raw
 // shell action, and this server never adds one.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -70,9 +70,9 @@ const server = new McpServer({ name: 'agentdeck', version: '0.1.0' });
 server.registerTool(
   'list_buttons',
   {
-    title: 'List AgentDeck buttons',
+    title: 'List AgentWing buttons',
     description:
-      'List all 15 AgentDeck key slots (1 = top-left, row-major, 5 per row) with their config from deck.yaml, ' +
+      'List all 15 AgentWing key slots (1 = top-left, row-major, 5 per row) with their config from deck.yaml, ' +
       'the configured agents, and the live state (active agent, per-agent state). Call this before changing anything.',
     inputSchema: {},
     annotations: { readOnlyHint: true },
@@ -116,7 +116,7 @@ server.registerTool(
 server.registerTool(
   'set_button',
   {
-    title: 'Set an AgentDeck button',
+    title: 'Set an AgentWing button',
     description:
       `Reprogram one key in ~/.agentdeck/deck.yaml (comments and formatting are preserved), re-render, and return a preview. ` +
       `Allowed key types are ONLY: ${KEY_TYPES}. There is no shell/command action. ` +

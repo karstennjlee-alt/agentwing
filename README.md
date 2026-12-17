@@ -1,6 +1,10 @@
-# AgentDeck
+# AgentWing
 
-AgentDeck turns a 15-key LCD macro pad into a control panel for AI coding agents. Every open
+**A physical wingman for your AI agents.**
+
+![The 15 keys: pixel crabs for agent sessions, plus approve, stop and command keys](docs/keys.png)
+
+AgentWing turns a 15-key LCD macro pad into a control panel for AI coding agents. Every open
 Claude Code session (and Codex, Gemini and other terminal CLIs) gets its own key with a little
 pixel crab that shows what the session is doing: idle, working, waiting for your approval, or
 done. Press a crab to jump to that session's terminal tab. Other keys approve or stop the
@@ -11,18 +15,28 @@ websites.
   works, and dances when it's done. The side strip shows the selected session's status,
   title and how full its context window is.
 - **Works with the terminal you already use**: Terminal, iTerm2, Ghostty, tmux, WezTerm, and
-  VS Code / Cursor. No wrapper and no special launch: AgentDeck finds running sessions itself.
+  VS Code / Cursor. No wrapper and no special launch: AgentWing finds running sessions itself.
 - **Set up in the Stream Deck app**: drag actions onto keys, and change everything (crab,
   colour, costume, animations, terminal, fonts) in the key's settings panel.
 - **Agents can rearrange the deck themselves** through an MCP server.
 - **Local only**: no telemetry, no network calls.
 
-## Quick start
+## Install it the easy way
 
-You need:
+You need an Apple silicon Mac with macOS 15 or newer, and the AJAZZ AKP153E deck (revision 2).
 
-- an Apple silicon Mac with macOS 15 or newer;
-- the AJAZZ AKP153E deck (revision 2), plugged in over USB;
+1. Download [AgentWing-Installer.zip](https://github.com/karstennjlee-alt/agentwing/releases/latest/download/AgentWing-Installer.zip)
+   and open it.
+2. Double-click **Install AgentWing** and follow the steps in the window.
+3. The app isn't notarized by Apple, so macOS will say it can't verify it. Click Done, open
+   System Settings > Privacy & Security, scroll down, click **Open Anyway**, and double-click it again.
+
+It fetches Node.js and Stream Deck 7.6.0 for you. **Uninstall AgentWing** in the same folder undoes it.
+
+## Install from source
+
+You need the same Mac and deck, plus:
+
 - [Node.js](https://nodejs.org) 20 or newer (`brew install node` works);
 - the Elgato Stream Deck app, **version 7.6.0** ([download](https://edge.elgato.com/egc/macos/sd/Stream_Deck_7.6.0.23012.pkg)), with
   automatic updates turned off (Stream Deck > Preferences > General). Newer versions refuse
@@ -31,24 +45,25 @@ You need:
 Then:
 
 ```sh
-git clone <this repository> ~/agentdeck
-cd ~/agentdeck
+git clone https://github.com/karstennjlee-alt/agentwing.git ~/agentwing
+cd ~/agentwing
 ./install.sh --dry-run   # shows every step and changes nothing
 ./install.sh             # asks before anything that touches a running app
 ```
 
 The installer explains each step as it goes. When it finishes:
 
-1. **Pair the deck.** Open <http://localhost:3000> (DeckBridge's page), pair the deck, then
-   run `./install.sh` once more so it can set up the side strip.
+1. **Pair the deck.** In the Stream Deck app, open the device menu at the top left, choose
+   **Add Network Device...** and enter `127.0.0.1` (port `5343` if it asks). Then run
+   `./install.sh` once more so it can set up the side strip.
 2. **Grant permissions** when macOS asks (see [Permissions](#permissions)). If a key does
    nothing, this is usually why.
 3. **Check everything:** `~/.agentdeck/bin/agentdeck doctor` lists each part with ✓ or ✗ and
    how to fix it.
 4. **Start a Claude session** in any terminal. Its crab appears on the deck within a second.
 
-For a Mac without developer tools, `scripts/make-package.sh` builds a zip with a double-click
-installer and uninstaller. It brings its own Node.js and needs no git or npm.
+The command, its folder and the plugin ID are still called `agentdeck`, the project's first name.
+`scripts/make-package.sh` builds the double-click installer.
 
 ## Using it
 
@@ -74,7 +89,7 @@ pressing its crab, or by clicking into its terminal tab.
 | Blinking, looking around, sipping coffee; grey **IDLE** | Idle |
 | Dimmed; **+ NEW** | No session on this key yet |
 
-**Settings.** Select any AgentDeck key in the Stream Deck app and open its settings panel:
+**Settings.** Select any AgentWing key in the Stream Deck app and open its settings panel:
 
 - **This crab**: mascot (10 crabs, plus Codex, Gemini and robot characters), colour, costume
   (santa hat, chef hat, sunglasses, party hat, headphones, halo, crown), name and folder.
@@ -98,11 +113,11 @@ Everything is stored in `~/.agentdeck/deck.yaml`, so you can also edit it by han
 
 The deck is not an Elgato product. [DeckBridge](https://github.com/lukasMega/DeckBridge)
 drives it over USB and presents it to the Elgato Stream Deck app as a Stream Deck MK.2
-network dock, so the standard Stream Deck plugin SDK works unchanged. AgentDeck bundles a
+network dock, so the standard Stream Deck plugin SDK works unchanged. AgentWing bundles a
 DeckBridge fork (`vendor/deckbridge`) that adds:
 
 - the AKP153E rev. 2 side strip and an "image file" side-key widget;
-- `DECKBRIDGE_NATIVE_KEY_DIR`, which shows AgentDeck's pre-rendered key images at the panel's
+- `DECKBRIDGE_NATIVE_KEY_DIR`, which shows AgentWing's pre-rendered key images at the panel's
   native 95 px instead of scaling the app's 144 px images down;
 - automatic recovery when the Stream Deck app drops the connection (re-pairing, a fresh
   Bonjour announcement, and as a last resort restarting the app), including after sleep.
@@ -111,7 +126,7 @@ DeckBridge fork (`vendor/deckbridge`) that adds:
 
 ```
                     USB HID                    network dock (CORA)              plugin SDK (WebSocket)
- AKP153E deck  <------------>  DeckBridge  <-------------------------->  Elgato   <------------------>  AgentDeck plugin
+ AKP153E deck  <------------>  DeckBridge  <-------------------------->  Elgato   <------------------>  AgentWing plugin
  15 keys + strip               (LaunchAgent)   emulates Stream Deck MK.2  Stream Deck                    (actions on keys)
       ^                             |                                     app 7.6.0                       |
       |                             | reads                                                               | key press
@@ -151,7 +166,7 @@ DeckBridge fork (`vendor/deckbridge`) that adds:
    `deck.yaml` it picks the terminal for new sessions: Ghostty 1.4+, else iTerm2, else Terminal;
 4. copies the Stream Deck plugin into the app's `Plugins` folder (`--dev`: symlinks it) and
    offers to quit and reopen the app, which loads plugins only at startup;
-5. writes `~/.agentdeck/profiles/AgentDeck-{MK2,NetworkDock}.streamDeckProfile` (the deck
+5. writes `~/.agentdeck/profiles/AgentWing-{MK2,NetworkDock}.streamDeckProfile` (the deck
    appears as model 20GBA9901 and, while pairing, 20GBL9901) and opens them so the app imports them;
 6. copies the DeckBridge runtime to `~/.agentdeck/deckbridge` and installs the LaunchAgent
    `com.agentdeck.deckbridge` (RunAtLoad, KeepAlive, `DECKBRIDGE_NATIVE_KEY_DIR=~/.agentdeck/native`,
@@ -176,7 +191,7 @@ also deletes `~/.agentdeck`).
 
 ## Agent sessions
 
-AgentDeck finds agent CLIs that are already running (`claude`, `codex`, `gemini`, `aider`,
+AgentWing finds agent CLIs that are already running (`claude`, `codex`, `gemini`, `aider`,
 `opencode`, `goose`) in any terminal tab: no wrapper, no special launch, tmux optional. The
 plugin checks the running processes every half second, so a session gets its key, or loses
 it, within about a second. `agentdeck sessions` lists what it finds.
@@ -197,7 +212,7 @@ it, within about a second. `agentdeck sessions` lists what it finds.
 | Ghostty 1.4+ | `input text` to the terminal with that tty, then `send key "enter"` | `send key` to that terminal (no Meta/Alt chords) | Automation; `macos-applescript` on (default) |
 | Ghostty 1.3 | focus only (the terminal in the session's directory, else the app) | focus only | Ghostty 1.4 for keys, or tmux |
 | WezTerm | `wezterm cli send-text --no-paste` to the pane with that tty | same, as bytes | nothing (the `wezterm` command from WezTerm.app or Homebrew) |
-| VS Code, Cursor (integrated terminal) | the companion's `terminal.sendText` to the terminal running the agent, then Enter | same, as bytes | the AgentDeck companion extension |
+| VS Code, Cursor (integrated terminal) | the companion's `terminal.sendText` to the terminal running the agent, then Enter | same, as bytes | the AgentWing companion extension |
 | VS Code, Cursor (Claude Code chat panel) | none: it takes commands in the editor | none | shown when `editor_sessions: true` (default) |
 | Claude desktop app | none | none | shown when `desktop_sessions: true` |
 | kitty, Warp, Alacritty | focus only | focus only | run the agent in tmux for keys |
@@ -210,7 +225,7 @@ Alacritty can't send text to a window, so they get focus only.
 
 **VS Code and Cursor.** A crab key raises the exact editor window (by reopening its folder or
 `.code-workspace`, which focuses the window that has it), then shows the integrated terminal
-running the agent, or the Claude Code chat tab. Text and keys need the AgentDeck companion
+running the agent, or the Claude Code chat tab. Text and keys need the AgentWing companion
 extension (`packages/vscode-companion`; reload open windows once after installing). In each
 window it publishes the window's folders and terminals to `~/.agentdeck/vscode/` (0700) and
 answers on a socket there; it acts only on a terminal whose shell is an ancestor of the agent's
@@ -355,7 +370,7 @@ a last resort. Look for `[recovery]` lines in the DeckBridge log. If it still do
 `launchctl kickstart -k gui/$UID/com.agentdeck.deckbridge`.
 
 **Keys show the Stream Deck app's images instead of crabs.** DeckBridge isn't reading
-AgentDeck's images: it must run with `DECKBRIDGE_NATIVE_KEY_DIR=~/.agentdeck/native` (the
+AgentWing's images: it must run with `DECKBRIDGE_NATIVE_KEY_DIR=~/.agentdeck/native` (the
 LaunchAgent sets it). A copy started by hand without it shows only the app's images.
 
 **"Operation not permitted".** A TCC denial. Find the process in the message, then grant the
@@ -365,7 +380,7 @@ Stream Deck app may read it; moving the checkout elsewhere avoids that. A binary
 downloaded rather than built may also be quarantined: `install.sh` removes the quarantine
 flag from its DeckBridge copy.
 
-**The AgentDeck actions are missing in the Stream Deck app.** The app only loads new plugins
+**The AgentWing actions are missing in the Stream Deck app.** The app only loads new plugins
 at startup: quit it completely and reopen it. With `--dev`, check that
 `~/Library/Application Support/com.elgato.StreamDeck/Plugins/com.agentdeck.sdPlugin` links to
 the checkout. Import the profile after the plugin is installed, or its keys show as missing
@@ -384,7 +399,7 @@ the apps involved.
 
 ## Privacy
 
-AgentDeck itself sends nothing anywhere: no analytics, no update checks, no network calls.
+AgentWing itself sends nothing anywhere: no analytics, no update checks, no network calls.
 Rendering, hooks and the MCP server are local. Commands only run where you can see them: a
 Run Command key opens a visible terminal, and Send Command types into a session you chose.
 
@@ -395,13 +410,15 @@ LaunchAgent sets `DO_NOT_TRACK=1` and passes `--no-daily-ping`, and DeckBridge's
 ## Credits
 
 - [DeckBridge](https://github.com/lukasMega/DeckBridge) by lukasMega (MIT): the USB-to-Elgato
-  bridge this project depends on. AgentDeck bundles a fork with AKP153E rev. 2 additions.
+  bridge this project depends on. AgentWing bundles a fork with AKP153E rev. 2 additions. Its
+  runtime includes [txiki.js](https://github.com/saghul/txiki.js) (MIT) and
+  [HIDAPI](https://github.com/libusb/hidapi) (used under its BSD-style license).
 - [Simple Icons](https://simpleicons.org) (CC0) for marks used on app and website keys, rendered
   with [resvg](https://github.com/RazrFalcon/resvg).
 - Elgato Stream Deck SDK (`@elgato/streamdeck`, `@elgato/cli`).
 
-AgentDeck is not affiliated with Elgato, AJAZZ, Anthropic, OpenAI or Google. Product names
-are used only to say what AgentDeck works with.
+AgentWing is not affiliated with Elgato, AJAZZ, Anthropic, OpenAI or Google. Product names
+are used only to say what AgentWing works with.
 
 ## License
 

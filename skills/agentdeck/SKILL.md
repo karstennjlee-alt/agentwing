@@ -1,11 +1,11 @@
 ---
 name: agentdeck
-description: Inspect, customize or reprogram the user's AgentDeck (the 15-key macro deck that controls their AI coding agents). Use when the user wants to see what a key does, change a key's action, label or icon, give a key custom art, or fix an agent's status light.
+description: Inspect, customize or reprogram the user's AgentWing (the 15-key macro deck that controls their AI coding agents). Use when the user wants to see what a key does, change a key's action, label or icon, give a key custom art, or fix an agent's status light.
 ---
 
-# AgentDeck
+# AgentWing
 
-AgentDeck is a 15-key deck. `~/.agentdeck/deck.yaml` defines every key; images are rendered from it plus `~/.agentdeck/state.json` (active agent, per-agent state). Change keys through the `agentdeck` MCP tools, not by hand-editing files.
+AgentWing is a 15-key deck. `~/.agentdeck/deck.yaml` defines every key; images are rendered from it plus `~/.agentdeck/state.json` (active agent, per-agent state). Change keys through the `agentdeck` MCP tools, not by hand-editing files.
 
 ## Layout
 

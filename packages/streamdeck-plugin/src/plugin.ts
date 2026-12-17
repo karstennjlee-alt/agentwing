@@ -1,4 +1,4 @@
-// AgentDeck Stream Deck plugin: one generic action ("AgentDeck Slot"). Each key derives
+// AgentWing Stream Deck plugin: one generic action ("AgentWing Slot"). Each key derives
 // its slot (1–15) from its grid position, shows ~/.agentdeck/render/key-NN.png, and
 // repaints whenever that file changes. Presses go to the `agentdeck` CLI, which runs the
 // slot's deck.yaml action. The plugin itself never runs arbitrary shell commands.
@@ -65,8 +65,8 @@ type ToKey = (s: Settings) => Record<string, unknown> | null;
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const withLabel = (k: Record<string, unknown>, s: Settings): Record<string, unknown> => (str(s.label) ? { ...k, label: str(s.label).slice(0, 16) } : k);
 
-/** Every AgentDeck action: dropping one on a key (or editing its settings) writes that key
- *  into deck.yaml, the art comes from the AgentDeck renderer, a press runs `agentdeck press`. */
+/** Every AgentWing action: dropping one on a key (or editing its settings) writes that key
+ *  into deck.yaml, the art comes from the AgentWing renderer, a press runs `agentdeck press`. */
 const ACTIONS: Record<string, ToKey> = {
   'com.agentdeck.slot': () => null,
   'com.agentdeck.session': () => ({ type: 'session' }),
@@ -88,7 +88,7 @@ const ACTIONS: Record<string, ToKey> = {
   'com.agentdeck.shortcut': (s) => (str(s.shortcut) ? withLabel({ type: 'shortcut', shortcut: str(s.shortcut) }, s) : null),
 };
 
-/** Every visible AgentDeck key, whichever action it is: id → its key and slot. */
+/** Every visible AgentWing key, whichever action it is: id → its key and slot. */
 const keys = new Map<string, { act: KeyAction<Settings>; slot: number; key?: Record<string, unknown> | null }>();
 const shown = new Map<string, string>();
 
@@ -106,9 +106,9 @@ async function repaint(slots?: ReadonlySet<number>): Promise<void> {
   for (const [id, { slot }] of keys) if (!slots || slots.has(slot)) await paint(id);
 }
 
-// Tell DeckBridge which keys are AgentDeck's on the page shown (native/claimed): only those
-// get AgentDeck art; the rest keep the Stream Deck app's own images (its built-in actions,
-// other pages and folders). Rewritten whenever AgentDeck keys appear or disappear.
+// Tell DeckBridge which keys are AgentWing's on the page shown (native/claimed): only those
+// get AgentWing art; the rest keep the Stream Deck app's own images (its built-in actions,
+// other pages and folders). Rewritten whenever AgentWing keys appear or disappear.
 let claimTimer: NodeJS.Timeout | null = null;
 function claimKeys(): void {
   claimTimer ??= setTimeout(() => {
@@ -124,7 +124,7 @@ function claimKeys(): void {
     streamDeck.logger.info(
       `claimed ${slots.join(',')} — ${[...byDevice].map(([d, s]) => `${d}${streamDeck.devices.getDeviceById(d)?.isConnected ? '' : ' (offline)'}: ${s.sort((a, b) => a - b).join(',')}`).join(' | ')}`,
     );
-    // The keys this page sets (pages: each page's AgentDeck keys carry their own settings,
+    // The keys this page sets (pages: each page's AgentWing keys carry their own settings,
     // standing in for deck.yaml's keys at those slots while the page is shown). A slot whose
     // key isn't showing (another page is) keeps its last setting: forgetting it would redraw
     // the slot from deck.yaml and flash that for a moment when the page comes back. A shown
@@ -169,7 +169,7 @@ function applyKey(act: KeyAction<Settings>, slot: number, key: Record<string, un
   });
 }
 
-class AgentDeckAction extends SingletonAction<Settings> {
+class AgentWingAction extends SingletonAction<Settings> {
   constructor(
     override readonly manifestId: string,
     private readonly toKey: ToKey,
@@ -336,7 +336,7 @@ const warm = (() => {
   };
 })();
 
-for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentDeckAction(uuid, toKey));
+for (const [uuid, toKey] of Object.entries(ACTIONS)) streamDeck.actions.registerAction(new AgentWingAction(uuid, toKey));
 
 // The settings panel's "Deck settings" (and, on an agent key, "This crab"): it asks for the
 // current values when it opens ({ deck: 'get' }) and sends each change ({ deck: 'set', name,

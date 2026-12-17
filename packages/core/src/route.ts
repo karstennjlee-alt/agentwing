@@ -12,7 +12,7 @@
 //             (UNTESTED against a live WezTerm: written from its docs and sources.)
 //   vscode / cursor
 //             focus: `open -a` the window's exact folder (or .code-workspace), then the
-//             AgentDeck companion extension shows the integrated terminal running the agent
+//             AgentWing companion extension shows the integrated terminal running the agent
 //             (or reveals a Claude Code chat tab). Text and keys: the companion's
 //             terminal.sendText into the terminal whose shell is the agent's ancestor; no
 //             companion → refused. Claude Code chat sessions (no tty) take no keys from outside.
@@ -321,7 +321,7 @@ function ghostty(s: Session, actions: readonly string[] | null): string {
       throw new RouteError('Ghostty lists no terminals — is `macos-applescript = false` in its config? Keys need it on (the default)');
     if (msg.includes('agentdeck:notfound')) throw new RouteError(`no Ghostty terminal has ${s.cli}'s tty ${s.tty} — not sending anything`);
     if (/-1743|not allowed|Not authorized/i.test(msg))
-      throw new RouteError('macOS refused to let AgentDeck control Ghostty — allow it in System Settings › Privacy & Security › Automation');
+      throw new RouteError('macOS refused to let AgentWing control Ghostty — allow it in System Settings › Privacy & Security › Automation');
     throw new RouteError(`Ghostty: ${msg.trim().split('\n').at(-1)}`);
   }
 }

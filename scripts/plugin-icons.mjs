@@ -12,7 +12,7 @@ const line = (c) => `fill="none" stroke="${c}" stroke-width="1.7" stroke-linecap
 // The deck: a tiny 4-key grid, one key lit in Claude orange.
 const grid = (c) => `<g ${line(c)}><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/></g>
 <rect x="13" y="13" width="7" height="7" rx="1.5" fill="#D97757"/>`;
-// A pixel crab (the AgentDeck mascot), 13×8 cells scaled into the box.
+// A pixel crab (the AgentWing mascot), 13×8 cells scaled into the box.
 const CRAB = ['...XXXXXXX...', '..XXXXXXXXX..', '..XX.XXX.XX..', 'XXXX.XXX.XXXX', 'XXXXXXXXXXXXX', '..XXXXXXXXX..', '..XXXXXXXXX..', '..X.X...X.X..'];
 // One path, not a rect per cell: separate rects leave hairline seams when anti-aliased.
 const crab = (c) => `<path fill="${c}" d="${CRAB.flatMap((row, y) => [...row].map((ch, x) => (ch === 'X' ? `M${2.25 + x * 1.5} ${6 + y * 1.5}h1.5v1.5h-1.5z` : ''))).join('')}"/>`;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click to install AgentDeck. Safe to run again: it picks up where it left off.
+# Double-click to install AgentWing. Safe to run again: it picks up where it left off.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$HOME/.agentdeck/app"
@@ -30,13 +30,13 @@ fail() {
 
 mkdir -p "$(dirname "$LOG")" && : >"$LOG"
 clear 2>/dev/null || true
-printf '%sAgentDeck%s\n' "$bold" "$reset"
+printf '%sAgentWing%s\n' "$bold" "$reset"
 say "This sets up the deck on this Mac. It takes about 10 minutes."
-say "To undo everything later, double-click \"Uninstall AgentDeck\"."
+say "To undo everything later, double-click \"Uninstall AgentWing\"."
 
-[[ "$(uname -m)" == arm64 ]] || fail "AgentDeck needs a Mac with Apple silicon (M1 or newer)."
+[[ "$(uname -m)" == arm64 ]] || fail "AgentWing needs a Mac with Apple silicon (M1 or newer)."
 os="$(sw_vers -productVersion)"
-((${os%%.*} >= 15)) || fail "AgentDeck needs macOS 15 or newer. This Mac has $os."
+((${os%%.*} >= 15)) || fail "AgentWing needs macOS 15 or newer. This Mac has $os."
 [[ -f "$HERE/app.tar.xz" ]] || fail "The file app.tar.xz is missing. Keep it next to this installer (unzip the whole folder)."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -48,7 +48,7 @@ if [[ "$(sd_version)" == 7.6.0 ]]; then
   ok "Version 7.6.0 is installed."
 else
   have="$(sd_version)"
-  [[ -n "$have" ]] && say "This Mac has version $have. AgentDeck needs 7.6.0, so it has to be replaced."
+  [[ -n "$have" ]] && say "This Mac has version $have. AgentWing needs 7.6.0, so it has to be replaced."
   pause "Press Return to download version 7.6.0 from Elgato (360 MB). "
   curl -fL --progress-bar -o "$tmp/Stream Deck 7.6.0.pkg" "$SD_URL" || fail "The download didn't work. Check the internet connection."
   pkgutil --check-signature "$tmp/Stream Deck 7.6.0.pkg" >>"$LOG" 2>&1 || fail "The download is damaged."
@@ -63,10 +63,10 @@ say "open Stream Deck > Preferences > General, and switch off automatic updates.
 open -b com.elgato.StreamDeck >>"$LOG" 2>&1
 pause "Press Return when that's done. "
 
-# ---------------------------------------------------------------- 2. AgentDeck
-title "2 of 4  AgentDeck"
+# ---------------------------------------------------------------- 2. AgentWing
+title "2 of 4  AgentWing"
 say "Installing. Stream Deck will close and reopen. If a pop-up asks to allow that, click Allow."
-say "If it asks to import an AgentDeck profile, say yes."
+say "If it asks to import an AgentWing profile, say yes."
 mkdir -p "$HOME/.agentdeck"
 rm -rf "$APP.new" && mkdir "$APP.new"
 tar -xJf "$HERE/app.tar.xz" -C "$APP.new" >>"$LOG" 2>&1 || fail "Couldn't unpack the files."
@@ -74,7 +74,7 @@ tar -xJf "$HERE/app.tar.xz" -C "$APP.new" >>"$LOG" 2>&1 || fail "Couldn't unpack
 if [[ "$("$APP/node/bin/node" -v 2>/dev/null)" == "$NODE_VERSION" ]]; then
   mv "$APP/node" "$APP.new/node"
 else
-  say "Downloading Node.js (50 MB), kept inside AgentDeck's own folder."
+  say "Downloading Node.js (50 MB), kept inside AgentWing's own folder."
   curl -fL --progress-bar -o "$tmp/node.tar.gz" "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-darwin-arm64.tar.gz" || fail "The download didn't work. Check the internet connection."
   [[ "$(shasum -a 256 "$tmp/node.tar.gz" | cut -d' ' -f1)" == "$NODE_SHA256" ]] || fail "The Node.js download is damaged."
   mkdir -p "$APP.new/node"
@@ -145,5 +145,5 @@ if deck_is paired; then title "All done!"; else title "Almost done: the deck isn
 say "Start Claude in a terminal and a crab will appear on the deck."
 say "For the Stop key in Apple's Terminal app, also switch on Elgato Stream Deck in"
 say "System Settings > Privacy & Security > Accessibility (just opened)."
-say "Crabs but no pictures? Pick the \"AgentDeck\" profile in the Stream Deck app."
+say "Crabs but no pictures? Pick the \"AgentWing\" profile in the Stream Deck app."
 pause "Press Return to close. "

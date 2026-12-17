@@ -8,7 +8,7 @@
 //   setup-helpers.mjs codex-add           <config.toml> <node> <mcp-server.mjs> <agentdeck shim>
 //   setup-helpers.mjs codex-remove        <config.toml>
 //   setup-helpers.mjs deckbridge-settings <settings.json>
-//   setup-helpers.mjs profiles            <ProfilesV3 dir>   (prints "<dir>\t<model>" per AgentDeck profile)
+//   setup-helpers.mjs profiles            <ProfilesV3 dir>   (prints "<dir>\t<model>" per AgentWing profile)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -56,7 +56,7 @@ function claudeHooksAdd(file, addJson) {
       }
     }
   }
-  if (!added) return say('ok  all AgentDeck hooks are already present');
+  if (!added) return say('ok  all AgentWing hooks are already present');
   save(file, JSON.stringify(settings, null, 2) + '\n');
 }
 
@@ -80,7 +80,7 @@ function claudeHooksRemove(file) {
     else delete settings.hooks[event];
   }
   if (settings.hooks && !Object.keys(settings.hooks).length) delete settings.hooks;
-  if (!removed) return say('ok  no AgentDeck hooks found');
+  if (!removed) return say('ok  no AgentWing hooks found');
   save(file, JSON.stringify(settings, null, 2) + '\n');
 }
 
@@ -91,7 +91,8 @@ const HEADER = /^\s*\[/;
 const OUR_TABLE = /^\s*\[\s*mcp_servers\.agentdeck\s*(\]|\.)/;
 const NOTIFY = /^\s*notify\s*=/;
 const OUR_NOTIFY = /\.agentdeck\/bin\/agentdeck/;
-const OUR_COMMENT = '# AgentDeck: Codex turn-complete -> deck (added by install.sh)';
+const OUR_COMMENT = '# AgentWing: Codex turn-complete -> deck (added by install.sh)';
+const OLD_COMMENT = OUR_COMMENT.replace('AgentWing', 'AgentDeck'); // the project's first name
 
 /** Split into lines, without the tables named mcp_servers.agentdeck(.*). */
 function withoutOurTables(lines) {
@@ -144,7 +145,7 @@ function codexRemove(file) {
   const top = firstHeader(lines);
   lines = lines.filter((l, i) => {
     if (i >= top) return true;
-    if (l === OUR_COMMENT) return false;
+    if (l === OUR_COMMENT || l === OLD_COMMENT) return false;
     if (NOTIFY.test(l) && OUR_NOTIFY.test(l)) {
       would(`remove ${l.trim()}`);
       return false;
@@ -152,7 +153,7 @@ function codexRemove(file) {
     return true;
   });
   const next = lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '') + (lines.length ? '\n' : '');
-  if (next === text) return say('ok  no AgentDeck entries in config.toml');
+  if (next === text) return say('ok  no AgentWing entries in config.toml');
   save(file, next);
 }
 
@@ -192,7 +193,7 @@ function profiles(dir) {
   for (const d of readdirSync(dir)) {
     try {
       const m = JSON.parse(readFileSync(join(dir, d, 'manifest.json'), 'utf8'));
-      if (m.Name === 'AgentDeck') console.log(`${d}\t${m.Device?.Model ?? '?'}`);
+      if (m.Name === 'AgentWing' || m.Name === 'AgentDeck') console.log(`${d}\t${m.Device?.Model ?? '?'}`);
     } catch {
       /* not a profile */
     }

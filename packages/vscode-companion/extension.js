@@ -1,4 +1,4 @@
-// AgentDeck Companion. One instance runs in each VS Code / Cursor window's extension host.
+// AgentWing Companion. One instance runs in each VS Code / Cursor window's extension host.
 // It publishes <dir>/<extHostPid>.json (the window's folders, whether it has focus, and its
 // integrated terminals with their shell pids) and answers newline-delimited JSON on
 // <dir>/<extHostPid>.sock, one reply line per request:
@@ -70,7 +70,7 @@ function activate(ctx) {
   try {
     privateDir(dir);
   } catch (e) {
-    console.error(`AgentDeck companion: ${e.message}`);
+    console.error(`AgentWing companion: ${e.message}`);
     return;
   }
   const base = path.join(dir, String(process.pid));
@@ -189,7 +189,7 @@ function activate(ctx) {
     });
     c.on('error', () => {});
   });
-  server.on('error', (e) => console.error(`AgentDeck companion: ${e.message}`));
+  server.on('error', (e) => console.error(`AgentWing companion: ${e.message}`));
   // The directory is already 0700; the socket is also made 0600 once it exists.
   server.listen(sock, () => {
     try { fs.chmodSync(sock, 0o600); } catch {}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AgentDeck installer (macOS, Apple silicon). Safe to run again: every step checks first.
+# AgentWing installer (macOS, Apple silicon). Safe to run again: every step checks first.
 #
 #   ./install.sh [--dry-run] [--yes] [--dev] [--deckbridge <path>] [--skip-build] [--skip-launch]
 #
@@ -149,10 +149,10 @@ fi
 
 # ---------------------------------------------------------------- checks
 step "Checking the system"
-[[ "$(uname -s)" == "Darwin" ]] || die "AgentDeck needs macOS."
-[[ "$(uname -m)" == "arm64" ]] || die "AgentDeck needs an Apple silicon Mac (arm64); this is $(uname -m)."
+[[ "$(uname -s)" == "Darwin" ]] || die "AgentWing needs macOS."
+[[ "$(uname -m)" == "arm64" ]] || die "AgentWing needs an Apple silicon Mac (arm64); this is $(uname -m)."
 MACOS_VERSION="$(sw_vers -productVersion)"
-((${MACOS_VERSION%%.*} >= 15)) || die "AgentDeck needs macOS 15 (Sequoia) or newer; this is $MACOS_VERSION."
+((${MACOS_VERSION%%.*} >= 15)) || die "AgentWing needs macOS 15 (Sequoia) or newer; this is $MACOS_VERSION."
 ok "macOS $MACOS_VERSION on arm64"
 
 # The packaged version (scripts/make-package.sh) brings its own Node.js.
@@ -190,7 +190,7 @@ if [[ -d "$SD_APP" ]]; then
   if [[ "$SD_VERSION" == "7.6.0" ]]; then
     ok "Elgato Stream Deck $SD_VERSION"
   else
-    warn "Elgato Stream Deck is ${SD_VERSION:-an unknown version}; AgentDeck is tested with 7.6.0."
+    warn "Elgato Stream Deck is ${SD_VERSION:-an unknown version}; AgentWing is tested with 7.6.0."
     warn "Stream Deck 7.6.1 and newer refuse a network dock on the same computer, so DeckBridge"
     warn "never pairs. Install 7.6.0 over it (DeckBridge's 'Fix pairing' wizard links it) and turn"
     warn "off automatic updates in Stream Deck > Preferences > General."
@@ -214,7 +214,7 @@ case "$REPO" in
 esac
 
 # ---------------------------------------------------------------- build
-step "Building AgentDeck (npm ci, npm run build)"
+step "Building AgentWing (npm ci, npm run build)"
 if ((SKIP_BUILD)); then
   info "--skip-build: using what is already built."
 else
@@ -312,14 +312,14 @@ fi
 # ---------------------------------------------------------------- Elgato profiles
 # DeckBridge's deck shows up as a Stream Deck MK.2 (model 20GBA9901, USB pid 128) and, while it
 # pairs, as the network dock itself (20GBL9901, pid 165): one profile for each, so whichever the
-# app attaches has the 15 AgentDeck Slot keys.
-step "AgentDeck profiles for the Stream Deck app"
+# app attaches has the 15 AgentWing Slot keys.
+step "AgentWing profiles for the Stream Deck app"
 HAVE_MODELS="$("$NODE" "$HELPERS" profiles "$SD_SUPPORT/ProfilesV3" | cut -f2 | tr '\n' ' ')"
 TO_OPEN=""
-for pair in "20GBA9901:AgentDeck-MK2" "20GBL9901:AgentDeck-NetworkDock"; do
+for pair in "20GBA9901:AgentWing-MK2" "20GBL9901:AgentWing-NetworkDock"; do
   model="${pair%%:*}" file="$PROFILE_DIR/${pair#*:}.streamDeckProfile"
   if [[ " $HAVE_MODELS " == *" $model "* ]]; then
-    ok "the app already has an AgentDeck profile for model $model"
+    ok "the app already has an AgentWing profile for model $model"
     continue
   fi
   if [[ -f "$file" ]]; then
@@ -334,17 +334,17 @@ if [[ -n "$TO_OPEN" ]]; then
     skipped "open the profiles in the Stream Deck app"
   elif ((SD_FRESH)) || [[ -L "$SD_PLUGIN_DIR" ]] || { [[ -d "$SD_PLUGIN_DIR" ]] && ((!PLUGIN_CHANGED)); }; then
     while IFS= read -r f; do [[ -n "$f" ]] && { run open "$f" || warn "Double-click $f to import it."; }; done <<<"$TO_OPEN"
-    info "The app imports each as 'AgentDeck'. If it asks for a device, pick the deck (a Stream Deck MK.2)."
+    info "The app imports each as 'AgentWing'. If it asks for a device, pick the deck (a Stream Deck MK.2)."
   else
     info "After restarting the Stream Deck app, double-click these to import them:"
     while IFS= read -r f; do [[ -n "$f" ]] && info "  $f"; done <<<"$TO_OPEN"
   fi
-  info "Then choose the 'AgentDeck' profile for the deck in the app's profile menu."
+  info "Then choose the 'AgentWing' profile for the deck in the app's profile menu."
 fi
 
 # ---------------------------------------------------------------- DeckBridge
 step "DeckBridge (USB deck -> emulated Elgato network dock) as a login service"
-# Where it comes from. The AgentDeck changes live on a DeckBridge fork branch that is not
+# Where it comes from. The AgentWing changes live on a DeckBridge fork branch that is not
 # published, so a clone is not possible: the default is the runtime copied into this repo by
 # scripts/vendor-deckbridge.sh (tjs 2 MB + bundle.js 2 MB + two dylibs).
 if [[ -z "$DB_SRC" ]]; then
@@ -362,7 +362,7 @@ if [[ -n "$DB_SRC" ]]; then
   elif [[ -f "$DB_SRC/vendor/txiki.js/build/tjs" && -f "$DB_SRC/src/ts/dist/bundle.js" ]]; then
     DB_MODE=runtime DB_TJS="$DB_SRC/vendor/txiki.js/build/tjs" DB_BUNDLE="$DB_SRC/src/ts/dist/bundle.js" DB_LIBDIR="$DB_SRC/vendor/native"
     branch="$(git -C "$DB_SRC" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-    [[ "$branch" == akp153e-rev2-side-keys ]] || warn "$DB_SRC is on branch '${branch:-?}', not akp153e-rev2-side-keys (needs the AgentDeck patches)."
+    [[ "$branch" == akp153e-rev2-side-keys ]] || warn "$DB_SRC is on branch '${branch:-?}', not akp153e-rev2-side-keys (needs the AgentWing patches)."
   elif [[ -d "$DB_SRC/src/ts" ]]; then
     warn "$DB_SRC is a DeckBridge checkout that is not built; run 'mise run build' there first."
   fi
@@ -456,7 +456,7 @@ fi
 
 if ((DB_READY)); then
   if ((SKIP_LAUNCH)); then
-    info "DeckBridge settings ($DB_SETTINGS): privacy off, side keys 16-18 show AgentDeck images"
+    info "DeckBridge settings ($DB_SETTINGS): privacy off, side keys 16-18 show AgentWing images"
     [[ -f "$DB_SETTINGS" ]] && "$NODE" "$HELPERS" deckbridge-settings "$DB_SETTINGS"
     skipped "launchctl bootstrap gui/$UID $PLIST"
   else
@@ -482,7 +482,7 @@ if ((DB_READY)); then
         LOADED=0
       fi
       if [[ -f "$DB_SETTINGS" ]]; then
-        info "DeckBridge settings: privacy off, side keys 16-18 show AgentDeck images"
+        info "DeckBridge settings: privacy off, side keys 16-18 show AgentWing images"
         "$NODE" "$HELPERS" deckbridge-settings "$DB_SETTINGS"
       else
         info "DeckBridge has not run yet; run ./install.sh again after pairing to set up the side keys."
@@ -507,7 +507,7 @@ fi
 if [[ -n "$HOOKS_JSON" ]]; then
   info "Hooks for $CLAUDE_SETTINGS (SessionStart, UserPromptSubmit, Pre/PostToolUse, PermissionRequest,"
   info "Notification, Stop, SessionEnd -> $SHIM hook <event>). Existing hooks are kept; a backup is made."
-  if confirm "Merge the AgentDeck hooks into $CLAUDE_SETTINGS?"; then
+  if confirm "Merge the AgentWing hooks into $CLAUDE_SETTINGS?"; then
     "$NODE" "$HELPERS" claude-hooks-add "$CLAUDE_SETTINGS" "$HOOKS_JSON"
     info "Running Claude Code sessions pick up new hooks after a restart."
   else
@@ -541,7 +541,7 @@ else
 fi
 
 # ---------------------------------------------------------------- VS Code / Cursor
-step "VS Code / Cursor: the AgentDeck companion extension"
+step "VS Code / Cursor: the AgentWing companion extension"
 COMPANION_ID="agentdeck.agentdeck-companion"
 COMPANION_VERSION="$("$NODE" -p 'require(process.argv[1]).version' "$REPO/packages/vscode-companion/package.json")"
 VSIX="$REPO/packages/vscode-companion/dist/agentdeck-companion-$COMPANION_VERSION.vsix"

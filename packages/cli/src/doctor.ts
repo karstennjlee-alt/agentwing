@@ -58,7 +58,7 @@ export function doctor(hookEvents: string[], repoRoot: string): number {
   const shim = join(paths.bin, 'agentdeck');
   const install = `run ./install.sh in ${repoRoot}`;
 
-  section('AgentDeck');
+  section('AgentWing');
   const major = Number(process.versions.node.split('.')[0]);
   check(major >= 20, `Node.js ${process.versions.node} (${process.execPath})`, 'install Node.js 20 or newer: brew install node (or https://nodejs.org)');
   let deckError = '';
@@ -89,16 +89,16 @@ export function doctor(hookEvents: string[], repoRoot: string): number {
   } catch {
     /* missing */
   }
-  check(existsSync(join(plugin, 'manifest.json')) && existsSync(join(plugin, 'bin/plugin.js')), `AgentDeck plugin (${pluginDesc})`, `${install}, then quit and reopen the Stream Deck app`);
+  check(existsSync(join(plugin, 'manifest.json')) && existsSync(join(plugin, 'bin/plugin.js')), `AgentWing plugin (${pluginDesc})`, `${install}, then quit and reopen the Stream Deck app`);
   const models: string[] = [];
   const profilesDir = join(sd, 'ProfilesV3');
   if (existsSync(profilesDir)) {
     for (const d of readdirSync(profilesDir)) {
       const m = readJson(join(profilesDir, d, 'manifest.json')) as { Name?: string; Device?: { Model?: string } } | null;
-      if (m?.Name === 'AgentDeck') models.push(m.Device?.Model ?? '?');
+      if (m?.Name === 'AgentWing' || m?.Name === 'AgentDeck') models.push(m.Device?.Model ?? '?');
     }
   }
-  check(models.length > 0, `AgentDeck profile in the app${models.length ? ` (models ${models.join(', ')})` : ''}`, `double-click ${join(paths.root, 'profiles')}/AgentDeck-*.streamDeckProfile (or ${install})`);
+  check(models.length > 0, `AgentWing profile in the app${models.length ? ` (models ${models.join(', ')})` : ''}`, `double-click ${join(paths.root, 'profiles')}/AgentWing-*.streamDeckProfile (or ${install})`);
 
   section('DeckBridge');
   const plist = join(home, 'Library/LaunchAgents', `${LABEL}.plist`);
@@ -153,7 +153,7 @@ export function doctor(hookEvents: string[], repoRoot: string): number {
     }
     const have = companionInstalled(editor);
     const fix = `${install} (it runs ${editor === 'cursor' ? 'cursor' : 'code'} --install-extension), then reload the editor's windows`;
-    if (check(!!have, `AgentDeck companion extension in ${app}${have ? ` (${have} in ${extensionsDir(editor)})` : ''}`, fix) && want && have !== want) {
+    if (check(!!have, `AgentWing companion extension in ${app}${have ? ` (${have} in ${extensionsDir(editor)})` : ''}`, fix) && want && have !== want) {
       note(`  version ${have} is installed; this checkout has ${want}: ${fix}`);
     }
     const windows = live.filter((w) => (editor === 'cursor' ? /^Cursor/.test(w.appName) : /^(Visual Studio )?Code/.test(w.appName)));

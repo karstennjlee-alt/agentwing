@@ -1,6 +1,10 @@
-# AgentDeck: quick start
+# AgentWing: quick start
 
-## Set up (once, about 20 minutes)
+The easy way: download
+[AgentWing-Installer.zip](https://github.com/karstennjlee-alt/agentwing/releases/latest/download/AgentWing-Installer.zip)
+and double-click **Install AgentWing**.
+
+## Set up from source (once, about 20 minutes)
 
 Needs an Apple silicon Mac with macOS 15 or newer.
 
@@ -9,9 +13,10 @@ Needs an Apple silicon Mac with macOS 15 or newer.
 2. Install **Node.js** (`brew install node`).
 3. Plug in the deck, then:
    ```sh
-   git clone <this repository> ~/agentdeck && cd ~/agentdeck && ./install.sh
+   git clone https://github.com/karstennjlee-alt/agentwing.git ~/agentwing && cd ~/agentwing && ./install.sh
    ```
-4. Open <http://localhost:3000>, pair the deck, then run `./install.sh` once more.
+4. In the Stream Deck app: device menu (top left) > **Add Network Device...** > `127.0.0.1`
+   (port `5343` if it asks). Then run `./install.sh` once more.
 5. Say yes when macOS asks for permissions (Input Monitoring, Automation, Accessibility).
 6. Check: `~/.agentdeck/bin/agentdeck doctor`. Everything should be ✓.
 
@@ -30,7 +35,7 @@ Needs an Apple silicon Mac with macOS 15 or newer.
 
 ## Make it yours
 
-Open any AgentDeck key in the Stream Deck app to get its settings panel:
+Open any AgentWing key in the Stream Deck app to get its settings panel:
 
 - **This crab**: pick a different crab, colour, costume or name. Choose "This crab" or
   "All crabs".

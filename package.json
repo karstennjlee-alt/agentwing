@@ -2,7 +2,7 @@
   "name": "agentdeck",
   "private": true,
   "version": "0.1.0",
-  "description": "Turn an AJAZZ AKP153E (via DeckBridge + Elgato Stream Deck) into a live control deck for AI coding agents.",
+  "description": "A physical wingman for your AI agents: turns an AJAZZ AKP153E into a live control deck for Claude Code and other coding agents.",
   "license": "MIT",
   "type": "module",
   "workspaces": [

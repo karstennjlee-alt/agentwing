@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AgentDeck uninstaller: reverses every step of install.sh. Keeps your deck.yaml, custom icons
+# AgentWing uninstaller: reverses every step of install.sh. Keeps your deck.yaml, custom icons
 # and brand art in ~/.agentdeck unless --purge.
 #
 #   ./uninstall.sh [--dry-run] [--yes] [--purge] [--skip-launch]
@@ -91,7 +91,7 @@ if [[ -n "$REAL_HOME" && "$(cd "$HOME" 2>/dev/null && pwd -P)" != "$(cd "$REAL_H
 fi
 ((DRY_RUN)) && printf '%sDry run: nothing will be changed.%s\n' "$bold" "$reset"
 
-if ! confirm "Remove AgentDeck (DeckBridge service, Stream Deck plugin and profiles, Claude Code and Codex setup, editor companion)?"; then
+if ! confirm "Remove AgentWing (DeckBridge service, Stream Deck plugin and profiles, Claude Code and Codex setup, editor companion)?"; then
   info "Nothing changed."
   exit 0
 fi
@@ -119,21 +119,21 @@ else
   ok "not installed"
 fi
 
-step "AgentDeck profiles in the Stream Deck app"
+step "AgentWing profiles in the Stream Deck app"
 PROFILES="$(node "$HELPERS" profiles "$SD_SUPPORT/ProfilesV3" | cut -f1)"
 if [[ -z "$PROFILES" ]]; then
   ok "none"
 elif ((!SKIP_LAUNCH)) && sd_running; then
   # The app keeps profiles in memory and writes them back: delete them while it is closed.
   warn "The Stream Deck app is running, so its profiles cannot be removed safely."
-  if confirm "Quit the Stream Deck app to remove the AgentDeck profile(s)?"; then
+  if confirm "Quit the Stream Deck app to remove the AgentWing profile(s)?"; then
     if quit_sd; then
       while IFS= read -r d; do run rm -rf "$SD_SUPPORT/ProfilesV3/$d"; done <<<"$PROFILES"
     else
-      warn "Still running; delete the 'AgentDeck' profile in the app instead."
+      warn "Still running; delete the 'AgentWing' profile in the app instead."
     fi
   else
-    info "Delete the 'AgentDeck' profile in the app (profile menu > Edit Profiles)."
+    info "Delete the 'AgentWing' profile in the app (profile menu > Edit Profiles)."
   fi
 else
   while IFS= read -r d; do run rm -rf "$SD_SUPPORT/ProfilesV3/$d"; done <<<"$PROFILES"
@@ -179,17 +179,17 @@ for spec in "Visual Studio Code|code|.vscode|AGENTDECK_CODE_BIN" "Cursor|cursor|
   fi
   bin="${!override:-$(editor_cli "$app" "$cli")}" # override: tests only
   if [[ -z "$bin" ]]; then
-    warn "$app's command-line tool was not found; remove 'AgentDeck Companion' in its Extensions view."
+    warn "$app's command-line tool was not found; remove 'AgentWing Companion' in its Extensions view."
   elif ((SKIP_LAUNCH)) && [[ -z "${!override:-}" ]]; then
     skipped "$bin --uninstall-extension $COMPANION_ID"
   else
-    run "$bin" --uninstall-extension "$COMPANION_ID" || warn "remove 'AgentDeck Companion' in $app's Extensions view."
+    run "$bin" --uninstall-extension "$COMPANION_ID" || warn "remove 'AgentWing Companion' in $app's Extensions view."
     info "Open $app windows stop it after a reload."
   fi
 done
 
 # ---------------------------------------------------------------- ~/.agentdeck
-step "AgentDeck data ($AGENTDECK_HOME)"
+step "AgentWing data ($AGENTDECK_HOME)"
 if ((PURGE)); then
   if [[ -d "$AGENTDECK_HOME" ]]; then
     warn "This deletes your deck.yaml, custom icons, brand art and logs."

@@ -1,7 +1,7 @@
 {
   "name": "agentdeck-companion",
-  "displayName": "AgentDeck Companion",
-  "description": "Lets AgentDeck (on this Mac) find, focus and type into the integrated terminal that runs an agent CLI, and reveal Claude Code chat sessions, over a per-user unix socket.",
+  "displayName": "AgentWing Companion",
+  "description": "Lets AgentWing (on this Mac) find, focus and type into the integrated terminal that runs an agent CLI, and reveal Claude Code chat sessions, over a per-user unix socket.",
   "publisher": "agentdeck",
   "version": "0.1.0",
   "private": true,

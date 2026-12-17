@@ -1,8 +1,8 @@
 // Prints the tty of the terminal tab in front (or an empty line when no terminal is in
-// front) each time it changes. Run by the AgentDeck plugin with `osascript -l JavaScript`;
+// front) each time it changes. Run by the AgentWing plugin with `osascript -l JavaScript`;
 // one long-lived process asking a few times a second is cheap, unlike one osascript per check.
 // With VS Code or Cursor in front it prints `editor:<window>:<terminal>` instead, read from
-// the AgentDeck companion's files in the directory given as the first argument (no
+// the AgentWing companion's files in the directory given as the first argument (no
 // Automation permission needed), whenever the focused window or its active terminal changes.
 ObjC.import('Foundation');
 ObjC.import('AppKit');

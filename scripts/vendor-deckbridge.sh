@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Copy the DeckBridge runtime AgentDeck needs out of a built DeckBridge checkout into
+# Copy the DeckBridge runtime AgentWing needs out of a built DeckBridge checkout into
 # vendor/deckbridge/, so install.sh works on a Mac that has no DeckBridge checkout.
 #
 #   scripts/vendor-deckbridge.sh [/path/to/DeckBridge]     (default: ../DeckBridge)
 #
-# The checkout must be on the AgentDeck fork branch (akp153e-rev2-side-keys) and built
+# The checkout must be on the AgentWing fork branch (akp153e-rev2-side-keys) and built
 # (`mise run build`: src/ts/dist/bundle.js, vendor/txiki.js/build/tjs, vendor/native/*.dylib).
 # Result (~5 MB): vendor/deckbridge/{tjs, bundle.js, native/*.dylib, LICENSE, SOURCE}.
 set -euo pipefail

@@ -1,4 +1,4 @@
-# AgentDeck layout — the single source of truth for keys, agents and look.
+# AgentWing layout — the single source of truth for keys, agents and look.
 # `agentdeck init` copies this to ~/.agentdeck/deck.yaml; edit that copy, then run
 # `agentdeck render` (the MCP server and hooks re-render on their own).
 #
