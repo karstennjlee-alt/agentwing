@@ -141,6 +141,9 @@ MACOS_VERSION="$(sw_vers -productVersion)"
 ((${MACOS_VERSION%%.*} >= 15)) || die "AgentDeck needs macOS 15 (Sequoia) or newer; this is $MACOS_VERSION."
 ok "macOS $MACOS_VERSION on arm64"
 
+# The packaged version (scripts/make-package.sh) brings its own Node.js.
+[[ -x "$REPO/node/bin/node" ]] && export PATH="$REPO/node/bin:$PATH"
+
 node_hint() {
   if command -v brew >/dev/null 2>&1; then
     info "Install it with Homebrew:  brew install node"
@@ -161,7 +164,7 @@ if ((${NODE_VERSION%%.*} < 20)); then
   node_hint; exit 1
 fi
 ok "node $NODE_VERSION ($NODE)"
-command -v npm >/dev/null 2>&1 || die "npm is missing (it ships with Node.js); reinstall Node.js."
+((SKIP_BUILD)) || command -v npm >/dev/null 2>&1 || die "npm is missing (it ships with Node.js); reinstall Node.js."
 case "$NODE" in
   "$HOME"/.nvm/* | "$HOME"/.volta/* | "$HOME"/.local/share/fnm/* | "$HOME"/.asdf/* | "$HOME"/.local/share/mise/*)
     warn "node comes from a version manager ($NODE). The hooks and MCP server use this exact path;"

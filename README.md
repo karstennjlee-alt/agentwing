@@ -47,6 +47,9 @@ The installer explains each step as it goes. When it finishes:
    how to fix it.
 4. **Start a Claude session** in any terminal. Its crab appears on the deck within a second.
 
+For a Mac without developer tools, `scripts/make-package.sh` builds a zip with a double-click
+installer and uninstaller. It brings its own Node.js and needs no git or npm.
+
 ## Using it
 
 | Key | What it does |

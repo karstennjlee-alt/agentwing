@@ -72,6 +72,7 @@ confirm() {
 sd_running() { pgrep -f "$SD_APP/Contents/MacOS/" >/dev/null 2>&1; }
 rm_path() { if [[ -L "$1" || -e "$1" ]]; then run rm -rf "$1"; else ok "no $1"; fi; }
 
+[[ -x "$REPO/node/bin/node" ]] && export PATH="$REPO/node/bin:$PATH"
 command -v node >/dev/null 2>&1 || { printf '%serror: node is needed to edit the JSON/TOML files.%s\n' "$red" "$reset" >&2; exit 1; }
 REAL_HOME="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
 if [[ -n "$REAL_HOME" && "$(cd "$HOME" 2>/dev/null && pwd -P)" != "$(cd "$REAL_HOME" && pwd -P)" ]] && ((!SKIP_LAUNCH)); then
