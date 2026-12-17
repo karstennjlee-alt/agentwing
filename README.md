@@ -21,10 +21,10 @@ websites.
 
 You need:
 
-- an Apple silicon Mac;
+- an Apple silicon Mac with macOS 15 or newer;
 - the AJAZZ AKP153E deck (revision 2), plugged in over USB;
 - [Node.js](https://nodejs.org) 20 or newer (`brew install node` works);
-- the Elgato [Stream Deck app](https://www.elgato.com/downloads), **version 7.6.0**, with
+- the Elgato Stream Deck app, **version 7.6.0** ([download](https://edge.elgato.com/egc/macos/sd/Stream_Deck_7.6.0.23012.pkg)), with
   automatic updates turned off (Stream Deck > Preferences > General). Newer versions refuse
   the deck; see [Troubleshooting](#troubleshooting).
 
@@ -90,7 +90,7 @@ Everything is stored in `~/.agentdeck/deck.yaml`, so you can also edit it by han
 | Deck | AJAZZ AKP153E, revision 2 (USB `0x0300:0x3010`) |
 | Keys | 15 LCD keys, 5 x 3, 95 x 95 px each |
 | Side strip | 3 display-only zones on the right, 95 x 95 px each. They show status; they are not buttons. |
-| Host | macOS on Apple silicon |
+| Host | macOS 15 or newer on Apple silicon |
 | Software | Elgato Stream Deck 7.6.0, DeckBridge (patched fork, bundled), Node.js 20+ |
 
 The deck is not an Elgato product. [DeckBridge](https://github.com/lukasMega/DeckBridge)

@@ -1,8 +1,10 @@
 # AgentDeck: quick start
 
-## Set up (once, about 10 minutes)
+## Set up (once, about 20 minutes)
 
-1. Install the **Stream Deck app 7.6.0** and turn off automatic updates
+Needs an Apple silicon Mac with macOS 15 or newer.
+
+1. Install the **Stream Deck app 7.6.0** ([download](https://edge.elgato.com/egc/macos/sd/Stream_Deck_7.6.0.23012.pkg)) and turn off automatic updates
    (Stream Deck > Preferences > General).
 2. Install **Node.js** (`brew install node`).
 3. Plug in the deck, then:

@@ -26,6 +26,10 @@ mkdir -p "$OUT.tmp/native"
 cp "$SRC/vendor/txiki.js/build/tjs" "$OUT.tmp/tjs"
 cp "$SRC/src/ts/dist/bundle.js" "$OUT.tmp/bundle.js"
 cp "$SRC/vendor/native/libdeckbridge_native.dylib" "$SRC/vendor/native/libhidapi.dylib" "$OUT.tmp/native/"
+# Homebrew builds hidapi for the macOS it runs on, though it only needs long-standing IOKit and
+# CoreFoundation calls: mark it for macOS 11 so it loads on older systems, and sign it again.
+xcrun vtool -set-build-version macos 11.0 26.0 -replace -output "$OUT.tmp/native/libhidapi.dylib" "$OUT.tmp/native/libhidapi.dylib"
+codesign --force --sign - "$OUT.tmp/native/libhidapi.dylib"
 cp "$SRC/LICENSE" "$OUT.tmp/LICENSE"
 chmod 755 "$OUT.tmp/tjs"
 {

@@ -137,7 +137,9 @@ fi
 step "Checking the system"
 [[ "$(uname -s)" == "Darwin" ]] || die "AgentDeck needs macOS."
 [[ "$(uname -m)" == "arm64" ]] || die "AgentDeck needs an Apple silicon Mac (arm64); this is $(uname -m)."
-ok "macOS $(sw_vers -productVersion) on arm64"
+MACOS_VERSION="$(sw_vers -productVersion)"
+((${MACOS_VERSION%%.*} >= 15)) || die "AgentDeck needs macOS 15 (Sequoia) or newer; this is $MACOS_VERSION."
+ok "macOS $MACOS_VERSION on arm64"
 
 node_hint() {
   if command -v brew >/dev/null 2>&1; then
@@ -177,7 +179,9 @@ if [[ -d "$SD_APP" ]]; then
     warn "off automatic updates in Stream Deck > Preferences > General."
   fi
 else
-  warn "Elgato Stream Deck is not installed in /Applications. Install version 7.6.0, turn off its"
+  warn "Elgato Stream Deck is not installed in /Applications. Download version 7.6.0 from"
+  warn "https://edge.elgato.com/egc/macos/sd/Stream_Deck_7.6.0.23012.pkg"
+  warn "and install it. Turn off its"
   warn "automatic updates (Preferences > General), then run ./install.sh again. Continuing."
 fi
 if command -v tmux >/dev/null 2>&1; then

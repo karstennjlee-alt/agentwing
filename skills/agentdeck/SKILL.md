@@ -80,7 +80,7 @@ SVG rules for `render_key_icon`: no `<script>`, `<foreignObject>` or `on*=` attr
 If the `agentdeck` tools are missing, tell the user to register the server (do not run it for them):
 
 ```
-claude mcp add agentdeck -- node /Users/karsten/Downloads/agentdeck-mcp/packages/mcp-server/dist/agentdeck-mcp.mjs
+claude mcp add agentdeck -- node ~/agentdeck/packages/mcp-server/dist/agentdeck-mcp.mjs
 ```
 
 Build it first with `npm run build -w packages/mcp-server`. If a tool says `No deck config`, the user needs to run `agentdeck init`.
